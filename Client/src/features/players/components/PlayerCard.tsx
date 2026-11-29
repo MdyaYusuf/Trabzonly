@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { formatMarketValue } from '../utils/formatMarketValue'
 import { type PlayerCardData } from '../utils/playerDirectoryTypes'
 
@@ -23,7 +24,7 @@ export function PlayerCard({ player }: PlayerCardProps) {
   const detailPath = `/oyuncular/${player.id}`
   const shirtLabel = player.number > 0 ? `#${player.number}` : '—'
   const [flagFailed, setFlagFailed] = useState(false)
-  const flagUrl = player.flagUrl
+  const flagUrl = toSafeImageUrl(player.flagUrl)
   const showFlag = Boolean(flagUrl) && !flagFailed
 
   return (

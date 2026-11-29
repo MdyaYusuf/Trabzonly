@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { UserProfileLink } from '@/features/users/components/UserProfileLink'
 import userService from '@/features/users/userService'
 import type { SquadDetailViewModel } from '../utils/squadDetailTypes'
@@ -65,6 +66,7 @@ export function SquadDetailHeader({ squad, onFollowChange }: SquadDetailHeaderPr
   const [isFollowing, setIsFollowing] = useState(squad.isAuthorFollowedByCurrentUser)
   const [isFollowUpdating, setIsFollowUpdating] = useState(false)
   const [isSharing, setIsSharing] = useState(false)
+  const safeAuthorProfileImageUrl = toSafeImageUrl(squad.authorProfileImageUrl)
 
   const canFollow =
     isAuthenticated && currentUserId != null && currentUserId !== squad.userId
@@ -139,9 +141,9 @@ export function SquadDetailHeader({ squad, onFollowChange }: SquadDetailHeaderPr
                   aria-label={`@${squad.authorUsername} profili`}
                   className="font-headline relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-primary text-[13px] font-bold text-on-primary shadow-sm"
                 >
-                  {squad.authorProfileImageUrl ? (
+                  {safeAuthorProfileImageUrl ? (
                     <img
-                      src={squad.authorProfileImageUrl}
+                      src={safeAuthorProfileImageUrl}
                       alt=""
                       className="h-full w-full object-cover"
                     />

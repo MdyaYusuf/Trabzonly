@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { FeedGlobalPollCard } from '@/features/posts/components/FeedGlobalPollCard'
 import {
   publicProfilePath,
@@ -34,6 +35,7 @@ export function QuizListSidebar() {
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(true)
   const [myStats, setMyStats] = useState<QuizUserStatsDto | null>(null)
   const [isLoadingMyStats, setIsLoadingMyStats] = useState(false)
+  const safeProfileImageUrl = toSafeImageUrl(profileImageUrl)
 
   useEffect(() => {
     let cancelled = false
@@ -121,6 +123,7 @@ export function QuizListSidebar() {
           <div className="flex flex-col gap-space-sm">
             {leaderboard.map((entry, index) => {
               const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length]
+              const safeEntryProfileImageUrl = toSafeImageUrl(entry.profileImageUrl)
 
               return (
                 <Link
@@ -146,9 +149,9 @@ export function QuizListSidebar() {
                       avatarTone,
                     ].join(' ')}
                   >
-                    {entry.profileImageUrl ? (
+                    {safeEntryProfileImageUrl ? (
                       <img
-                        src={entry.profileImageUrl}
+                        src={safeEntryProfileImageUrl}
                         alt=""
                         className="h-full w-full object-cover"
                       />
@@ -185,9 +188,9 @@ export function QuizListSidebar() {
               aria-label={`@${username} profili`}
               className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-headline text-label-md font-bold text-on-secondary"
             >
-              {profileImageUrl ? (
+              {safeProfileImageUrl ? (
                 <img
-                  src={profileImageUrl}
+                  src={safeProfileImageUrl}
                   alt=""
                   className="h-full w-full object-cover"
                 />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { authService } from '@/features/auth/authService'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 
 function initialsFromUsername(username: string): string {
   const cleaned = username.trim()
@@ -22,6 +23,7 @@ export function AdminAccountMenu() {
   const username = user?.username ?? ''
   const roleName = user?.roleName ?? ''
   const initials = initialsFromUsername(username)
+  const safeProfileImageUrl = toSafeImageUrl(user?.profileImageUrl)
 
   useEffect(() => {
     if (!isOpen) {
@@ -69,8 +71,8 @@ export function AdminAccountMenu() {
         }}
       >
         <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-secondary-container ring-2 ring-primary/15">
-          {user?.profileImageUrl ? (
-            <img src={user.profileImageUrl} alt="" className="h-full w-full object-cover" />
+          {safeProfileImageUrl ? (
+            <img src={safeProfileImageUrl} alt="" className="h-full w-full object-cover" />
           ) : (
             <span className="font-headline text-sm font-extrabold text-on-secondary-container">
               {initials}

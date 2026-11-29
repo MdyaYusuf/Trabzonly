@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import type { PublicUserProfileDto } from '../userTypes'
 import userService from '../userService'
 import type { PublicMemberStat } from '../utils/publicMemberProfileTypes'
@@ -86,6 +87,7 @@ export function PublicMemberProfileHero({
   const initials = initialsFromUsername(profile.username)
   const [isFollowUpdating, setIsFollowUpdating] = useState(false)
   const stats = buildStats(profile, followerCount, followingCount)
+  const safeProfileImageUrl = toSafeImageUrl(profile.profileImageUrl)
 
   async function handleShare() {
     try {
@@ -138,9 +140,9 @@ export function PublicMemberProfileHero({
 
         <div className="relative z-10 grid grid-cols-1 gap-space-md p-space-md sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-space-md sm:gap-y-space-md sm:p-space-lg">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary-container ring-2 ring-white/30 sm:row-span-2 sm:h-24 sm:w-24">
-            {profile.profileImageUrl ? (
+            {safeProfileImageUrl ? (
               <img
-                src={profile.profileImageUrl}
+                src={safeProfileImageUrl}
                 alt=""
                 className="h-full w-full object-cover"
               />

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import type { AdminPlayerListRow } from '../utils/adminPlayerTypes'
 
 type AdminPlayerTableProps = {
@@ -51,6 +52,7 @@ export function AdminPlayerTable({
                   ? 'bg-secondary-container/50 text-on-secondary-container'
                   : 'bg-error-container text-on-error-container'
               const isDeleting = deletingId === player.id
+              const safePlayerImageUrl = toSafeImageUrl(player.imageUrl)
 
               return (
                 <tr
@@ -61,9 +63,9 @@ export function AdminPlayerTable({
                     {player.number != null ? `#${player.number}` : '—'}
                   </td>
                   <td className="px-space-sm py-space-sm">
-                    {player.imageUrl ? (
+                    {safePlayerImageUrl ? (
                       <img
-                        src={player.imageUrl}
+                        src={safePlayerImageUrl}
                         alt=""
                         className="h-10 w-10 rounded-full object-cover"
                       />

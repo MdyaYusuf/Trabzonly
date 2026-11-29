@@ -1,4 +1,5 @@
 import { UserProfileLink } from '@/features/users/components/UserProfileLink'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 
 type CommentAuthorAvatarProps = {
   username: string
@@ -26,6 +27,7 @@ export function CommentAuthorAvatar({
   linkToProfile = true,
 }: CommentAuthorAvatarProps) {
   const initials = initialsFromUsername(username)
+  const safeProfileImageUrl = toSafeImageUrl(profileImageUrl)
   const sizeClass =
     size === 'sm'
       ? 'h-9 w-9 text-[11px]'
@@ -41,8 +43,8 @@ export function CommentAuthorAvatar({
     toneClass,
   ].join(' ')
 
-  const content = profileImageUrl ? (
-    <img src={profileImageUrl} alt="" className="h-full w-full object-cover" />
+  const content = safeProfileImageUrl ? (
+    <img src={safeProfileImageUrl} alt="" className="h-full w-full object-cover" />
   ) : (
     initials
   )

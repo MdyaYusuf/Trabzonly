@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAppDispatch, useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { setCredentials } from '@/features/auth/authSlice'
 import userService from '../userService'
 import {
@@ -120,6 +121,7 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
       URL.revokeObjectURL(objectUrl)
     }
   }, [imageFile, authUser?.profileImageUrl])
+  const safePreviewImageUrl = toSafeImageUrl(previewImageUrl)
 
   if (isLoading) {
     return (
@@ -147,8 +149,8 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
         <div className="flex flex-col items-center gap-space-md rounded-sm border border-dashed border-outline-variant/50 bg-surface-container/40 px-space-md py-space-lg">
           <div className="relative">
             <div className="font-headline flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-primary-container text-headline-md font-extrabold text-on-primary ring-4 ring-surface-container-lowest">
-              {previewImageUrl ? (
-                <img src={previewImageUrl} alt="" className="h-full w-full object-cover" />
+              {safePreviewImageUrl ? (
+                <img src={safePreviewImageUrl} alt="" className="h-full w-full object-cover" />
               ) : (
                 initials
               )}

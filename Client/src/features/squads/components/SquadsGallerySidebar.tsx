@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { UserProfileLink } from '@/features/users/components/UserProfileLink'
 import squadService from '../squadService'
 import type { SquadPreviewDto } from '../squadTypes'
@@ -128,6 +129,7 @@ export function SquadsGallerySidebar() {
             {topRated.map((squad, index) => {
               const rank = index + 1
               const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length]
+              const safeAuthorProfileImageUrl = toSafeImageUrl(squad.authorProfileImageUrl)
 
               return (
                 <Link
@@ -153,9 +155,9 @@ export function SquadsGallerySidebar() {
                       avatarTone,
                     ].join(' ')}
                   >
-                    {squad.authorProfileImageUrl ? (
+                    {safeAuthorProfileImageUrl ? (
                       <img
-                        src={squad.authorProfileImageUrl}
+                        src={safeAuthorProfileImageUrl}
                         alt=""
                         className="h-full w-full object-cover"
                       />

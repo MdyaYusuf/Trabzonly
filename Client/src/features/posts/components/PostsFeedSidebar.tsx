@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
+import { publicProfilePath } from '@/features/users/components/UserProfileLink'
 import userService from '../../users/userService'
 import type { UserPreviewDto } from '../../users/userTypes'
 import { forumPrinciples } from '../utils/postsFeedTypes'
@@ -78,11 +80,12 @@ export function PostsFeedSidebar() {
             {contributors.map((contributor, index) => {
               const rank = index + 1
               const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length]
+              const safeProfileImageUrl = toSafeImageUrl(contributor.profileImageUrl)
 
               return (
                 <Link
                   key={contributor.id}
-                  to={`/uyeler/${contributor.username}`}
+                  to={publicProfilePath(contributor.username)}
                   className="flex cursor-pointer items-center gap-space-sm bg-surface-container p-space-xs transition-colors hover:bg-surface-container-high"
                 >
                   <span
@@ -100,9 +103,9 @@ export function PostsFeedSidebar() {
                       avatarTone,
                     ].join(' ')}
                   >
-                    {contributor.profileImageUrl ? (
+                    {safeProfileImageUrl ? (
                       <img
-                        src={contributor.profileImageUrl}
+                        src={safeProfileImageUrl}
                         alt=""
                         className="h-full w-full object-cover"
                       />

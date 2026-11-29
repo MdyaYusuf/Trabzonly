@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import type { AdminMemberListRow } from '../utils/adminMemberTypes'
 
 type AdminMemberTableProps = {
@@ -48,6 +49,7 @@ export function AdminMemberTable({
               ? 'bg-secondary-container/50 text-on-secondary-container'
               : 'bg-error-container text-on-error-container'
             const canToggleActive = !row.isAdmin
+            const safeProfileImageUrl = toSafeImageUrl(row.profileImageUrl)
 
             return (
               <tr
@@ -56,9 +58,9 @@ export function AdminMemberTable({
               >
                 <td className="px-space-sm py-space-sm">
                   <div className="flex items-center gap-space-sm">
-                    {row.profileImageUrl ? (
+                    {safeProfileImageUrl ? (
                       <img
-                        src={row.profileImageUrl}
+                        src={safeProfileImageUrl}
                         alt=""
                         className="h-10 w-10 shrink-0 rounded-full object-cover"
                       />

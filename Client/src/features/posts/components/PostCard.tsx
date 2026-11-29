@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ReactionButtons } from '../../../core/components/ReactionButtons'
 import { useAppSelector } from '../../../core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { UserProfileLink } from '../../users/components/UserProfileLink'
 import userService from '../../users/userService'
 import postService from '../postService'
@@ -34,6 +35,7 @@ export function PostCard({ post }: PostCardProps) {
   const [isReacting, setIsReacting] = useState(false)
   const [isFollowingAuthor, setIsFollowingAuthor] = useState(post.isAuthorFollowedByCurrentUser)
   const [isFollowUpdating, setIsFollowUpdating] = useState(false)
+  const safeAuthorProfileImageUrl = toSafeImageUrl(post.authorProfileImageUrl)
 
   const canFollowAuthor =
     isAuthenticated &&
@@ -121,9 +123,9 @@ export function PostCard({ post }: PostCardProps) {
             avatarToneClass[post.categoryTone],
           ].join(' ')}
         >
-          {post.authorProfileImageUrl ? (
+          {safeAuthorProfileImageUrl ? (
             <img
-              src={post.authorProfileImageUrl}
+              src={safeAuthorProfileImageUrl}
               alt=""
               className="h-full w-full object-cover"
             />

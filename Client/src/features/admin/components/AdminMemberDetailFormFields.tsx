@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { USER_DISPLAY_TAGS } from '@/features/users/utils/userDisplayTags'
 import type { AdminMemberFormDraft, AdminMemberRoleOption } from '../utils/adminMemberTypes'
 
@@ -91,6 +92,7 @@ export function AdminMemberDetailFormFields({
   const updated = formatDateParts(draft.updatedDate)
   const bioLength = draft.bio.length
   const previewImageUrl = draft.clearProfileImage ? null : draft.profileImageUrl
+  const safePreviewImageUrl = toSafeImageUrl(previewImageUrl)
   const roleLocked = draft.isAdmin
   const activeLocked = draft.isAdmin
 
@@ -101,9 +103,9 @@ export function AdminMemberDetailFormFields({
 
         <div className="mb-space-md flex flex-col gap-space-md border border-outline-variant/30 bg-surface-container-low p-space-md sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-space-sm">
-            {previewImageUrl ? (
+            {safePreviewImageUrl ? (
               <img
-                src={previewImageUrl}
+                src={safePreviewImageUrl}
                 alt=""
                 className="h-16 w-16 shrink-0 rounded-full object-cover"
               />

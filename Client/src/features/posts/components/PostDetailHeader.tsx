@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '../../../core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { UserProfileLink } from '../../users/components/UserProfileLink'
 import userService from '../../users/userService'
 import type { PostResponseDto } from '../postTypes'
@@ -42,6 +43,7 @@ export function PostDetailHeader({
   const [isFollowing, setIsFollowing] = useState(post.isAuthorFollowedByCurrentUser ?? false)
   const [isFollowUpdating, setIsFollowUpdating] = useState(false)
   const readTimeLabel = estimateReadTimeLabel(post.description, post.content)
+  const safeAuthorProfileImageUrl = toSafeImageUrl(post.authorProfileImageUrl)
   const canFollow =
     isAuthenticated && currentUserId != null && currentUserId !== post.userId
   const canEdit =
@@ -114,9 +116,9 @@ export function PostDetailHeader({
             aria-label={`@${post.authorUsername} profili`}
             className="font-headline flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-container text-[12px] font-bold text-on-primary"
           >
-            {post.authorProfileImageUrl ? (
+            {safeAuthorProfileImageUrl ? (
               <img
-                src={post.authorProfileImageUrl}
+                src={safeAuthorProfileImageUrl}
                 alt=""
                 className="h-full w-full object-cover"
               />

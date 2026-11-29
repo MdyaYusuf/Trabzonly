@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import type { QuizListItemDto } from '../quizTypes'
 import { resolveQuizCategoryImageUrl } from '../utils/quizCategoryImage'
 import { formatQuizScore } from '../utils/quizFormat'
@@ -14,7 +15,9 @@ export function QuizCard({ quiz }: QuizCardProps) {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated)
   const detailPath = `/quizler/${quiz.id}`
   const description = quiz.description?.trim() || 'Bu test için açıklama eklenmemiş.'
-  const imageUrl = resolveQuizCategoryImageUrl(quiz.categoryImageUrl, quiz.categoryName)
+  const imageUrl = toSafeImageUrl(
+    resolveQuizCategoryImageUrl(quiz.categoryImageUrl, quiz.categoryName),
+  )
   const [imageFailed, setImageFailed] = useState(false)
   const showImage = Boolean(imageUrl) && !imageFailed
   const averageLabel =

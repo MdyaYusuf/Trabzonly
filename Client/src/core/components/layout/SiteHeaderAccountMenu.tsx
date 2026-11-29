@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { authService } from '@/features/auth/authService'
 import { useAppSelector } from '@/core/store/hooks'
 import { publicProfilePath } from '@/features/users/components/UserProfileLink'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 
 type SiteHeaderAccountMenuProps = {
   onNavigate?: () => void
@@ -25,6 +26,7 @@ export function SiteHeaderAccountMenu({ onNavigate }: SiteHeaderAccountMenuProps
   const [isOpen, setIsOpen] = useState(false)
 
   const username = user?.username ?? ''
+  const safeProfileImageUrl = toSafeImageUrl(user?.profileImageUrl)
   const initials = initialsFromUsername(username)
   const isAdmin = user?.roleName === 'Admin'
 
@@ -74,9 +76,9 @@ export function SiteHeaderAccountMenu({ onNavigate }: SiteHeaderAccountMenuProps
           setIsOpen((open) => !open)
         }}
       >
-        {user?.profileImageUrl ? (
+        {safeProfileImageUrl ? (
           <img
-            src={user.profileImageUrl}
+            src={safeProfileImageUrl}
             alt=""
             className="h-full w-full object-cover"
           />

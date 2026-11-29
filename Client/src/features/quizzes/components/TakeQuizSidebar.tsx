@@ -1,4 +1,5 @@
 import { useAppSelector } from '@/core/store/hooks'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 
 const RULES = [
   'Her soru için 10 saniye süren var.',
@@ -21,6 +22,7 @@ function initialsFromUsername(username: string): string {
 export function TakeQuizSidebar() {
   const username = useAppSelector((state) => state.auth.user?.username)
   const profileImageUrl = useAppSelector((state) => state.auth.user?.profileImageUrl)
+  const safeProfileImageUrl = toSafeImageUrl(profileImageUrl)
   const displayName = username ? `@${username}` : 'Üye'
   const initials = username ? initialsFromUsername(username) : '?'
 
@@ -45,8 +47,8 @@ export function TakeQuizSidebar() {
             aria-hidden="true"
             className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-headline text-label-md font-bold text-on-secondary"
           >
-            {profileImageUrl ? (
-              <img src={profileImageUrl} alt="" className="h-full w-full object-cover" />
+            {safeProfileImageUrl ? (
+              <img src={safeProfileImageUrl} alt="" className="h-full w-full object-cover" />
             ) : (
               initials
             )}

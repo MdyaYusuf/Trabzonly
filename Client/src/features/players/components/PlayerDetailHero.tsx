@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { PlayerCategory, type PlayerResponseDto } from '../playerTypes'
 import { formatMarketValue } from '../utils/formatMarketValue'
 import { getNationalityFlagUrl } from '../utils/nationalityFlag'
@@ -108,7 +109,9 @@ export function PlayerDetailHero({ player }: PlayerDetailHeroProps) {
     player.shirtNumber != null && player.shirtNumber > 0 ? player.shirtNumber : '—'
   }`
   const flagUrl = getNationalityFlagUrl(player.nationality)
-  const showFlag = !player.imageUrl && Boolean(flagUrl) && !flagFailed
+  const safePlayerImageUrl = toSafeImageUrl(player.imageUrl)
+  const safeFlagUrl = toSafeImageUrl(flagUrl)
+  const showFlag = !safePlayerImageUrl && Boolean(safeFlagUrl) && !flagFailed
   const rosterBadge = resolveRosterBadge(player)
   const bandLabel = resolveBandLabel(player)
   const seasonLabel = isLegend ? null : resolveSeasonLabel(player)
@@ -129,20 +132,20 @@ export function PlayerDetailHero({ player }: PlayerDetailHeroProps) {
               <div
                 className={[
                   'relative flex aspect-[4/5] max-h-[320px] w-full items-end justify-center overflow-hidden shadow-2xl',
-                  player.imageUrl || showFlag
+                  safePlayerImageUrl || showFlag
                     ? 'bg-surface-container'
                     : `bg-gradient-to-br ${tone}`,
                 ].join(' ')}
               >
-                {player.imageUrl ? (
+                {safePlayerImageUrl ? (
                   <img
-                    src={player.imageUrl}
+                    src={safePlayerImageUrl}
                     alt={player.name}
                     className="absolute inset-0 h-full w-full object-cover object-top"
                   />
-                ) : showFlag && flagUrl ? (
+                ) : showFlag && safeFlagUrl ? (
                   <img
-                    src={flagUrl}
+                    src={safeFlagUrl}
                     alt=""
                     className="absolute inset-0 h-full w-full object-cover object-center"
                     onError={() => {
