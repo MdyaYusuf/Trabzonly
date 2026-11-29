@@ -14,6 +14,12 @@ type AdminQuizListFiltersProps = {
   onClear: () => void
 }
 
+const SORT_OPTIONS: AdminQuizSort[] = ['title-asc', 'questions-desc', 'questions-asc']
+
+function isSortOption(value: string): value is AdminQuizSort {
+  return SORT_OPTIONS.includes(value as AdminQuizSort)
+}
+
 export function AdminQuizListFilters({
   search,
   statusFilter,
@@ -94,7 +100,13 @@ export function AdminQuizListFilters({
           <select
             value={sort}
             onChange={(event) => {
-              onSortChange(event.target.value as AdminQuizSort)
+              const value = event.target.value
+
+              if (!isSortOption(value)) {
+                return
+              }
+
+              onSortChange(value)
             }}
             className={selectClass}
           >

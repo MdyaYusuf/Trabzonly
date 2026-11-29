@@ -67,8 +67,12 @@ export function mapDraftToCreateRequest(draft: AdminRoleFormDraft): CreateRoleRe
 }
 
 export function mapDraftToUpdateRequest(draft: AdminRoleFormDraft): UpdateRoleRequest {
+  if (draft.id == null) {
+    throw new Error('Guncelleme icin rol kimligi gerekli.')
+  }
+
   return {
-    id: draft.id!,
+    id: draft.id,
     name: draft.name.trim(),
   }
 }

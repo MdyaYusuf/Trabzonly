@@ -80,6 +80,25 @@ const zoneOptions = [
   { id: PositionZone.Attack, label: 'Hücum' },
 ]
 
+function parseZoneValue(value: string): PositionZone | null {
+  const parsed = Number(value)
+
+  if (!Number.isInteger(parsed)) {
+    return null
+  }
+
+  if (
+    parsed !== PositionZone.Goalkeeper &&
+    parsed !== PositionZone.Defence &&
+    parsed !== PositionZone.Midfield &&
+    parsed !== PositionZone.Attack
+  ) {
+    return null
+  }
+
+  return parsed
+}
+
 export function AdminPositionFormFields({
   draft,
   mode,
@@ -165,7 +184,13 @@ export function AdminPositionFormFields({
               className={inputClass}
               value={draft.zone}
               onChange={(event) => {
-                onChange('zone', Number(event.target.value) as PositionZone)
+                const zone = parseZoneValue(event.target.value)
+
+                if (zone == null) {
+                  return
+                }
+
+                onChange('zone', zone)
               }}
             >
               {zoneOptions.map((option) => (

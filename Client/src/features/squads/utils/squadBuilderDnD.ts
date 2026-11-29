@@ -7,6 +7,24 @@ export type SquadPlayerDragPayload = {
   sourceSlotId?: string
 }
 
+function isSquadPlayerDragPayload(value: unknown): value is SquadPlayerDragPayload {
+  if (typeof value !== 'object' || value == null) {
+    return false
+  }
+
+  const payload = value as Record<string, unknown>
+
+  if (typeof payload.playerId !== 'string' || payload.playerId.trim().length === 0) {
+    return false
+  }
+
+  if (payload.sourceSlotId != null && typeof payload.sourceSlotId !== 'string') {
+    return false
+  }
+
+  return true
+}
+
 export function setSquadPlayerDragData(
   dataTransfer: DataTransfer,
   payload: SquadPlayerDragPayload,
@@ -69,9 +87,9 @@ export function readSquadPlayerDragData(
   }
 
   try {
-    const parsed = JSON.parse(raw) as SquadPlayerDragPayload
+    const parsed: unknown = JSON.parse(raw)
 
-    if (!parsed?.playerId) {
+    if (!isSquadPlayerDragPayload(parsed)) {
       return null
     }
 

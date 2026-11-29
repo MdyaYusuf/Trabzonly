@@ -364,6 +364,20 @@ export const formationConfigs: FormationConfig[] = [
   ),
 ]
 
+export function isKnownFormationId(value: string): value is BuilderFormationId {
+  return formationConfigs.some((item) => item.id === value)
+}
+
+export function normalizeFormationId(value: string): BuilderFormationId {
+  const normalized = value.trim()
+
+  if (isKnownFormationId(normalized)) {
+    return normalized
+  }
+
+  return formationConfigs[0].id
+}
+
 export function getFormationConfig(id: BuilderFormationId): FormationConfig {
   const found = formationConfigs.find((item) => item.id === id)
 

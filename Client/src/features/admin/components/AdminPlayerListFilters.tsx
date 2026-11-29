@@ -16,6 +16,12 @@ type AdminPlayerListFiltersProps = {
   onClear: () => void
 }
 
+const POSITION_FILTER_OPTIONS: AdminPlayerPositionFilter[] = ['all', 'gk', 'def', 'mid', 'fwd']
+
+function isPositionFilter(value: string): value is AdminPlayerPositionFilter {
+  return POSITION_FILTER_OPTIONS.includes(value as AdminPlayerPositionFilter)
+}
+
 export function AdminPlayerListFilters({
   search,
   statusFilter,
@@ -78,7 +84,13 @@ export function AdminPlayerListFilters({
           <select
             value={positionFilter}
             onChange={(event) => {
-              onPositionChange(event.target.value as AdminPlayerPositionFilter)
+              const value = event.target.value
+
+              if (!isPositionFilter(value)) {
+                return
+              }
+
+              onPositionChange(value)
             }}
             className="font-label cursor-pointer border border-outline-variant/50 bg-surface px-space-md py-space-sm text-label-md text-on-surface outline-none focus:border-primary"
           >

@@ -68,7 +68,7 @@ export function AdminPlayerCreateEditPage({
 
             return {
               ...prev,
-              positionId: items[0]!.id,
+              positionId: items[0].id,
             }
           })
         }

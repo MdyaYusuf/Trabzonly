@@ -20,7 +20,7 @@ import { PlayerCategory } from './playerTypes'
 
 const API_URL = '/players'
 
-const objectToFormData = (obj: Record<string, unknown>): FormData => {
+const objectToFormData = (obj: object): FormData => {
   const formData = new FormData()
 
   Object.entries(obj).forEach(([key, value]) => {
@@ -154,7 +154,7 @@ const getTopRated = async (count: number): Promise<ApiResponse<PlayerResponseDto
 const add = async (
   request: CreatePlayerRequest,
 ): Promise<ApiResponse<CreatedPlayerResponseDto>> => {
-  const formData = objectToFormData(request as unknown as Record<string, unknown>)
+  const formData = objectToFormData(request)
   return await apiClient<CreatedPlayerResponseDto>(API_URL, {
     method: 'POST',
     body: formData,
@@ -162,7 +162,7 @@ const add = async (
 }
 
 const update = async (request: UpdatePlayerRequest): Promise<ApiResponse<NoData>> => {
-  const formData = objectToFormData(request as unknown as Record<string, unknown>)
+  const formData = objectToFormData(request)
   return await apiClient<NoData>(API_URL, {
     method: 'PUT',
     body: formData,

@@ -67,7 +67,7 @@ export function AdminStatisticCreateEditPage({
 
             return {
               ...prev,
-              seasonId: seasonItems[0]!.id,
+              seasonId: seasonItems[0].id,
             }
           })
         }
@@ -90,7 +90,7 @@ export function AdminStatisticCreateEditPage({
 
             return {
               ...prev,
-              playerId: playerItems[0]!.id,
+              playerId: playerItems[0].id,
             }
           })
         }

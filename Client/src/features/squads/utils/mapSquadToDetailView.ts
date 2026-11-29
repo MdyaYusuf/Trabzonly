@@ -1,6 +1,6 @@
 import { PlayerCategory } from '@/features/players/playerTypes'
 import type { SquadResponseDto, SquadSlotResponseDto } from '../squadTypes'
-import { getFormationConfig } from './squadBuilderConfig'
+import { getFormationConfig, normalizeFormationId } from './squadBuilderConfig'
 import type { BuilderFormationId } from './squadBuilderTypes'
 import type {
   SquadBenchPlayer,
@@ -107,7 +107,7 @@ function formatMarketValue(total: number): string {
 }
 
 function resolveFormationId(formation: string): BuilderFormationId {
-  const normalized = formation.trim() as BuilderFormationId
+  const normalized = normalizeFormationId(formation)
   const config = getFormationConfig(normalized)
 
   return config.id

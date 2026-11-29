@@ -17,6 +17,17 @@ type AdminPollListFiltersProps = {
   onClear: () => void
 }
 
+const SCOPE_FILTER_OPTIONS: AdminPollScopeFilter[] = ['all', 'global', 'player', 'post']
+const SORT_OPTIONS: AdminPollSort[] = ['newest', 'oldest', 'votes-desc', 'votes-asc']
+
+function isScopeFilter(value: string): value is AdminPollScopeFilter {
+  return SCOPE_FILTER_OPTIONS.includes(value as AdminPollScopeFilter)
+}
+
+function isSortOption(value: string): value is AdminPollSort {
+  return SORT_OPTIONS.includes(value as AdminPollSort)
+}
+
 export function AdminPollListFilters({
   search,
   statusFilter,
@@ -82,7 +93,13 @@ export function AdminPollListFilters({
           <select
             value={scopeFilter}
             onChange={(event) => {
-              onScopeChange(event.target.value as AdminPollScopeFilter)
+              const value = event.target.value
+
+              if (!isScopeFilter(value)) {
+                return
+              }
+
+              onScopeChange(value)
             }}
             className={selectClass}
             aria-label="Kapsam filtresi"
@@ -96,7 +113,13 @@ export function AdminPollListFilters({
           <select
             value={sort}
             onChange={(event) => {
-              onSortChange(event.target.value as AdminPollSort)
+              const value = event.target.value
+
+              if (!isSortOption(value)) {
+                return
+              }
+
+              onSortChange(value)
             }}
             className={selectClass}
           >

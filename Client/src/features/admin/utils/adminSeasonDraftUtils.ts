@@ -130,8 +130,12 @@ export function mapDraftToCreateRequest(draft: AdminSeasonFormDraft): CreateSeas
 }
 
 export function mapDraftToUpdateRequest(draft: AdminSeasonFormDraft): UpdateSeasonRequest {
+  if (draft.id == null) {
+    throw new Error('Guncelleme icin sezon kimligi gerekli.')
+  }
+
   return {
-    id: draft.id!,
+    id: draft.id,
     ...mapDraftToCreateRequest(draft),
   }
 }

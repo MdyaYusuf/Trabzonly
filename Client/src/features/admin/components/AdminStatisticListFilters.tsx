@@ -24,6 +24,17 @@ type AdminStatisticListFiltersProps = {
   onClear: () => void
 }
 
+const POSITION_GROUP_OPTIONS: AdminStatisticPositionGroup[] = ['all', 'gk', 'def', 'mid', 'fwd']
+const SORT_OPTIONS: AdminStatisticSort[] = ['goals-desc', 'assists-desc', 'matches-desc']
+
+function isPositionGroup(value: string): value is AdminStatisticPositionGroup {
+  return POSITION_GROUP_OPTIONS.includes(value as AdminStatisticPositionGroup)
+}
+
+function isSortOption(value: string): value is AdminStatisticSort {
+  return SORT_OPTIONS.includes(value as AdminStatisticSort)
+}
+
 export function AdminStatisticListFilters({
   search,
   seasonId,
@@ -89,7 +100,13 @@ export function AdminStatisticListFilters({
             <select
               value={positionGroup}
               onChange={(event) => {
-                onPositionChange(event.target.value as AdminStatisticPositionGroup)
+                const value = event.target.value
+
+                if (!isPositionGroup(value)) {
+                  return
+                }
+
+                onPositionChange(value)
               }}
               className={selectClass}
             >
@@ -137,7 +154,13 @@ export function AdminStatisticListFilters({
             <select
               value={sort}
               onChange={(event) => {
-                onSortChange(event.target.value as AdminStatisticSort)
+                const value = event.target.value
+
+                if (!isSortOption(value)) {
+                  return
+                }
+
+                onSortChange(value)
               }}
               className={selectClass}
             >

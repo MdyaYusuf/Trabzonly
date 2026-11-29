@@ -161,8 +161,12 @@ export function mapDraftToCreateRequest(draft: AdminPositionFormDraft): CreatePo
 }
 
 export function mapDraftToUpdateRequest(draft: AdminPositionFormDraft): UpdatePositionRequest {
+  if (draft.id == null) {
+    throw new Error('Guncelleme icin pozisyon kimligi gerekli.')
+  }
+
   return {
-    id: draft.id!,
+    id: draft.id,
     ...mapDraftToCreateRequest(draft),
   }
 }

@@ -15,6 +15,10 @@ type PostsFeedFiltersProps = {
 const controlClass =
   'h-10 border border-outline-variant/40 bg-surface-container-low font-label text-label-md font-semibold tracking-wider text-on-surface uppercase transition-colors focus:border-primary focus:bg-surface-container-lowest focus:outline-none'
 
+function isFeedSortOption(value: string): value is FeedSortOption {
+  return sortOptions.some((option) => option.value === value)
+}
+
 export function PostsFeedFilters({
   categories,
   categoryId,
@@ -93,7 +97,13 @@ export function PostsFeedFilters({
               value={sort}
               aria-label="Sıralama"
               onChange={(event) => {
-                onSortChange(event.target.value as FeedSortOption)
+                const value = event.target.value
+
+                if (!isFeedSortOption(value)) {
+                  return
+                }
+
+                onSortChange(value)
               }}
             >
               {sortOptions.map((option) => (

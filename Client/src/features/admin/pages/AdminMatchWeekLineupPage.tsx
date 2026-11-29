@@ -8,6 +8,7 @@ import {
   formationConfigs,
   getFormationConfig,
   isBenchSlotId,
+  isKnownFormationId,
   slotIdsForFormation,
 } from '@/features/squads/utils/squadBuilderConfig'
 import type {
@@ -63,11 +64,8 @@ export function AdminMatchWeekLineupPage() {
     return map
   }, [players])
 
-  const allAssignments = useMemo(
-    () =>
-      ({ ...starterAssignments, ...benchAssignments }) as Partial<
-        Record<AssignmentSlotId, string>
-      >,
+  const allAssignments = useMemo<Partial<Record<AssignmentSlotId, string>>>(
+    () => ({ ...starterAssignments, ...benchAssignments }),
     [starterAssignments, benchAssignments],
   )
 
@@ -146,8 +144,14 @@ export function AdminMatchWeekLineupPage() {
       setBenchAssignments(mapped.benchAssignments)
     } else if (matchWeek.slots.length > 0) {
       setError('Kayıtlı diziliş desteklenmiyor. Dizilişi yeniden seçin.')
-    } else if (isBuilderFormationId(matchWeek.formation.trim())) {
-      setFormationId(matchWeek.formation.trim() as BuilderFormationId)
+    } else {
+      const formationValue = matchWeek.formation.trim()
+
+      if (!isBuilderFormationId(formationValue)) {
+        return
+      }
+
+      setFormationId(formationValue)
       setStarterAssignments({})
       setBenchAssignments({})
     }
@@ -161,28 +165,50 @@ export function AdminMatchWeekLineupPage() {
   }
 
   function findSlotForPlayer(playerId: string): AssignmentSlotId | null {
-    for (const [slotId, assignedId] of Object.entries(starterAssignments)) {
+    for (const slotId of slotIdsForFormation(formationId)) {
+      const assignedId = starterAssignments[slotId]
+
       if (assignedId === playerId) {
-        return slotId as BuilderSlotId
+        return slotId
       }
     }
 
-    for (const [slotId, assignedId] of Object.entries(benchAssignments)) {
+    for (const slotId of MATCH_WEEK_BENCH_SLOT_IDS) {
+      const assignedId = benchAssignments[slotId]
+
       if (assignedId === playerId) {
-        return slotId as BenchSlotId
+        return slotId
       }
     }
 
     return null
   }
 
+  function resolveAssignmentSource(
+    sourceSlotId: string | undefined,
+    playerId: string,
+  ): AssignmentSlotId | null {
+    if (!sourceSlotId) {
+      return findSlotForPlayer(playerId)
+    }
+
+    if (isBenchSlotId(sourceSlotId)) {
+      return sourceSlotId
+    }
+
+    const starterSlot = slotIdsForFormation(formationId).find((slotId) => slotId === sourceSlotId)
+    return starterSlot ?? null
+  }
+
   function handleFormationChange(nextId: BuilderFormationId) {
     const nextSlots = new Set(slotIdsForFormation(nextId))
     const keptPlayers: Partial<Record<BuilderSlotId, string>> = {}
 
-    for (const [slotId, playerId] of Object.entries(starterAssignments)) {
-      if (nextSlots.has(slotId as BuilderSlotId) && playerId) {
-        keptPlayers[slotId as BuilderSlotId] = playerId
+    for (const slotId of slotIdsForFormation(formationId)) {
+      const playerId = starterAssignments[slotId]
+
+      if (nextSlots.has(slotId) && playerId) {
+        keptPlayers[slotId] = playerId
       }
     }
 
@@ -233,8 +259,7 @@ export function AdminMatchWeekLineupPage() {
     playerId: string,
     sourceSlotId?: string,
   ) {
-    const source =
-      (sourceSlotId as AssignmentSlotId | undefined) ?? findSlotForPlayer(playerId)
+    const source = resolveAssignmentSource(sourceSlotId, playerId)
 
     if (source === targetSlotId) {
       return
@@ -289,8 +314,7 @@ export function AdminMatchWeekLineupPage() {
     playerId: string,
     sourceSlotId?: string,
   ) {
-    const source =
-      (sourceSlotId as AssignmentSlotId | undefined) ?? findSlotForPlayer(playerId)
+    const source = resolveAssignmentSource(sourceSlotId, playerId)
 
     if (source === targetSlotId) {
       return
@@ -480,7 +504,13 @@ export function AdminMatchWeekLineupPage() {
                 value={formationId}
                 disabled={isBusy}
                 onChange={(event) => {
-                  handleFormationChange(event.target.value as BuilderFormationId)
+                  const nextFormation = event.target.value
+
+                  if (!isKnownFormationId(nextFormation)) {
+                    return
+                  }
+
+                  handleFormationChange(nextFormation)
                 }}
                 className={`${inputClass} w-40 cursor-pointer`}
               >

@@ -11,6 +11,12 @@ type AdminCategoryListFiltersProps = {
   onClear: () => void
 }
 
+const SORT_OPTIONS: AdminCategorySort[] = ['name-asc', 'posts-desc', 'posts-asc']
+
+function isSortOption(value: string): value is AdminCategorySort {
+  return SORT_OPTIONS.includes(value as AdminCategorySort)
+}
+
 export function AdminCategoryListFilters({
   search,
   statusFilter,
@@ -74,7 +80,13 @@ export function AdminCategoryListFilters({
           <select
             value={sort}
             onChange={(event) => {
-              onSortChange(event.target.value as AdminCategorySort)
+              const value = event.target.value
+
+              if (!isSortOption(value)) {
+                return
+              }
+
+              onSortChange(value)
             }}
             className={selectClass}
           >

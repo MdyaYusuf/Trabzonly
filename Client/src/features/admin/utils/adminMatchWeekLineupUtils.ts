@@ -1,7 +1,7 @@
 import type { MatchWeekSlotRequest, MatchWeekResponseDto } from '@/features/matchWeek/matchWeekTypes'
 import {
-  getFormationConfig,
   isBenchSlotId,
+  isKnownFormationId,
   slotIdsForFormation,
 } from '@/features/squads/utils/squadBuilderConfig'
 import type {
@@ -22,7 +22,7 @@ export const MATCH_WEEK_BENCH_SLOT_IDS: BenchSlotId[] = [
 export const MATCH_WEEK_MAX_BENCH = MATCH_WEEK_BENCH_SLOT_IDS.length
 
 export function isBuilderFormationId(value: string): value is BuilderFormationId {
-  return getFormationConfig(value as BuilderFormationId).id === value
+  return isKnownFormationId(value)
 }
 
 export function buildMatchWeekSlotsRequest(
@@ -72,21 +72,23 @@ export function mapMatchWeekToAssignments(matchWeek: MatchWeekResponseDto): {
 
   const starterAssignments: Partial<Record<BuilderSlotId, string>> = {}
   const benchAssignments: Partial<Record<BenchSlotId, string>> = {}
-  const validStarterSlots = new Set(slotIdsForFormation(formationValue))
+  const validStarterSlots = slotIdsForFormation(formationValue)
 
   for (const slot of matchWeek.slots ?? []) {
     const key = slot.slotKey.trim().toUpperCase()
 
-    if (isBenchSlotId(key) && MATCH_WEEK_BENCH_SLOT_IDS.includes(key as BenchSlotId)) {
-      benchAssignments[key as BenchSlotId] = String(slot.playerId)
+    if (isBenchSlotId(key)) {
+      benchAssignments[key] = String(slot.playerId)
       continue
     }
 
-    if (!validStarterSlots.has(key as BuilderSlotId)) {
+    const starterSlot = validStarterSlots.find((slotId) => slotId === key)
+
+    if (!starterSlot) {
       continue
     }
 
-    starterAssignments[key as BuilderSlotId] = String(slot.playerId)
+    starterAssignments[starterSlot] = String(slot.playerId)
   }
 
   return {

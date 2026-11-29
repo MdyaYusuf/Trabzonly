@@ -13,7 +13,26 @@ import type {
 
 const API_URL = '/posts';
 
-const objectToFormData = (obj: Record<string, unknown>): FormData => {
+function isCreatePostPollRequest(value: unknown): value is NonNullable<CreatePostRequest['poll']> {
+  if (typeof value !== 'object' || value == null) {
+    return false;
+  }
+
+  const question = Reflect.get(value, 'question');
+  const options = Reflect.get(value, 'options');
+
+  if (typeof question !== 'string') {
+    return false;
+  }
+
+  if (!Array.isArray(options)) {
+    return false;
+  }
+
+  return options.every((option) => typeof option === 'string');
+}
+
+const objectToFormData = (obj: object): FormData => {
   const formData = new FormData();
   Object.entries(obj).forEach(([key, value]) => {
     if (value === undefined || value === null) {
@@ -25,8 +44,8 @@ const objectToFormData = (obj: Record<string, unknown>): FormData => {
       return;
     }
 
-    if (key === 'poll' && typeof value === 'object') {
-      const poll = value as { question: string; options: string[] };
+    if (key === 'poll' && isCreatePostPollRequest(value)) {
+      const poll = value;
       formData.append('Poll.Question', poll.question);
       poll.options.forEach((option, index) => {
         formData.append(`Poll.Options[${index}]`, option);
@@ -108,7 +127,7 @@ const getRecent = async (
 };
 
 const add = async (request: CreatePostRequest): Promise<ApiResponse<CreatedPostResponseDto>> => {
-  const formData = objectToFormData(request as unknown as Record<string, unknown>);
+  const formData = objectToFormData(request);
   return await apiClient<CreatedPostResponseDto>(API_URL, {
     method: 'POST',
     body: formData,
@@ -116,7 +135,7 @@ const add = async (request: CreatePostRequest): Promise<ApiResponse<CreatedPostR
 };
 
 const update = async (request: UpdatePostRequest): Promise<ApiResponse<NoData>> => {
-  const formData = objectToFormData(request as unknown as Record<string, unknown>);
+  const formData = objectToFormData(request);
   return await apiClient<NoData>(API_URL, {
     method: 'PUT',
     body: formData,

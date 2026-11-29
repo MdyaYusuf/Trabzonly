@@ -69,10 +69,14 @@ export function mapDraftToCreateRequest(draft: AdminCategoryFormDraft): CreateCa
 }
 
 export function mapDraftToUpdateRequest(draft: AdminCategoryFormDraft): UpdateCategoryRequest {
+  if (draft.id == null) {
+    throw new Error('Guncelleme icin kategori kimligi gerekli.')
+  }
+
   const description = draft.description.trim()
 
   return {
-    id: draft.id!,
+    id: draft.id,
     name: draft.name.trim(),
     description: description.length > 0 ? description : null,
     isActive: draft.isActive,

@@ -76,7 +76,7 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
 
             return {
               ...prev,
-              playerId: playerItems[0]!.id,
+              playerId: playerItems[0].id,
             }
           })
         }

@@ -11,6 +11,12 @@ type AdminRoleListFiltersProps = {
   onClear: () => void
 }
 
+const SORT_OPTIONS: AdminRoleSort[] = ['name-asc', 'members-desc', 'members-asc']
+
+function isSortOption(value: string): value is AdminRoleSort {
+  return SORT_OPTIONS.includes(value as AdminRoleSort)
+}
+
 export function AdminRoleListFilters({
   search,
   kindFilter,
@@ -74,7 +80,13 @@ export function AdminRoleListFilters({
           <select
             value={sort}
             onChange={(event) => {
-              onSortChange(event.target.value as AdminRoleSort)
+              const value = event.target.value
+
+              if (!isSortOption(value)) {
+                return
+              }
+
+              onSortChange(value)
             }}
             className={selectClass}
           >

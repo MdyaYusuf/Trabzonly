@@ -25,10 +25,13 @@ function initialsFromName(name: string): string {
   }
 
   if (parts.length === 1) {
-    return parts[0]!.slice(0, 2).toUpperCase()
+    return parts[0].slice(0, 2).toUpperCase()
   }
 
-  return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase()
+  const firstPart = parts[0] ?? ''
+  const lastPart = parts[parts.length - 1] ?? ''
+
+  return `${firstPart.charAt(0)}${lastPart.charAt(0)}`.toUpperCase()
 }
 
 function toDateInputValue(value: string | undefined | null): string {

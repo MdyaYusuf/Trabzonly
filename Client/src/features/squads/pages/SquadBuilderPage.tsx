@@ -36,6 +36,7 @@ import {
   defenseLineOptions,
   getFormationConfig,
   isBenchSlotId,
+  isKnownFormationId,
   slotIdsForFormation,
   tempoOptions,
 } from '../utils/squadBuilderConfig'
@@ -53,19 +54,19 @@ import type {
 import { DEFAULT_ENABLED_POOL_CATEGORIES } from '../utils/squadPoolCategories'
 
 function isBuilderFormationId(value: string): value is BuilderFormationId {
-  return getFormationConfig(value as BuilderFormationId).id === value
+  return isKnownFormationId(value)
 }
 
 function isAttackStyleOption(value: string): value is AttackStyleOption {
-  return (attackStyleOptions as readonly string[]).includes(value)
+  return attackStyleOptions.some((option) => option === value)
 }
 
 function isDefenseLineOption(value: string): value is DefenseLineOption {
-  return (defenseLineOptions as readonly string[]).includes(value)
+  return defenseLineOptions.some((option) => option === value)
 }
 
 function isTempoOption(value: string): value is TempoOption {
-  return (tempoOptions as readonly string[]).includes(value)
+  return tempoOptions.some((option) => option === value)
 }
 
 function defaultRoleIdForSlot(
@@ -157,10 +158,8 @@ export function SquadBuilderPage() {
     [players, enabledCategories],
   )
 
-  const allAssignments = useMemo(
-    () => ({ ...starterAssignments, ...benchAssignments }) as Partial<
-      Record<AssignmentSlotId, string>
-    >,
+  const allAssignments = useMemo<Partial<Record<AssignmentSlotId, string>>>(
+    () => ({ ...starterAssignments, ...benchAssignments }),
     [starterAssignments, benchAssignments],
   )
 
@@ -218,19 +217,39 @@ export function SquadBuilderPage() {
   }, [formationId, starterAssignments, roleAssignments])
 
   function findSlotForPlayer(playerId: string): AssignmentSlotId | null {
-    for (const [slotId, assignedId] of Object.entries(starterAssignments)) {
+    for (const slotId of slotIdsForFormation(formationId)) {
+      const assignedId = starterAssignments[slotId]
+
       if (assignedId === playerId) {
-        return slotId as BuilderSlotId
+        return slotId
       }
     }
 
-    for (const [slotId, assignedId] of Object.entries(benchAssignments)) {
+    for (const slotId of BENCH_SLOT_IDS) {
+      const assignedId = benchAssignments[slotId]
+
       if (assignedId === playerId) {
-        return slotId as BenchSlotId
+        return slotId
       }
     }
 
     return null
+  }
+
+  function resolveAssignmentSource(
+    sourceSlotId: string | undefined,
+    playerId: string,
+  ): AssignmentSlotId | null {
+    if (!sourceSlotId) {
+      return findSlotForPlayer(playerId)
+    }
+
+    if (isBenchSlotId(sourceSlotId)) {
+      return sourceSlotId
+    }
+
+    const starterSlot = slotIdsForFormation(formationId).find((slotId) => slotId === sourceSlotId)
+    return starterSlot ?? null
   }
 
   function ensureRoleForSlot(
@@ -264,21 +283,22 @@ export function SquadBuilderPage() {
     const nextStarters: Partial<Record<BuilderSlotId, string>> = {}
     const nextRoles: Partial<Record<BuilderSlotId, number>> = {}
     const nextBench: Partial<Record<BenchSlotId, string>> = {}
-    const validStarterSlots = new Set(slotIdsForFormation(formationValue))
+    const validStarterSlots = slotIdsForFormation(formationValue)
 
     for (const slot of squad.slots ?? []) {
       const key = slot.slotKey.trim().toUpperCase()
 
       if (isBenchSlotId(key)) {
-        nextBench[key as BenchSlotId] = String(slot.playerId)
+        nextBench[key] = String(slot.playerId)
         continue
       }
 
-      if (!validStarterSlots.has(key as BuilderSlotId)) {
+      const starterKey = validStarterSlots.find((slotId) => slotId === key)
+
+      if (!starterKey) {
         continue
       }
 
-      const starterKey = key as BuilderSlotId
       nextStarters[starterKey] = String(slot.playerId)
 
       if (slot.positionRoleId != null && slot.positionRoleId > 0) {
@@ -428,9 +448,14 @@ export function SquadBuilderPage() {
     let cancelled = false
 
     async function loadSquadForEdit() {
+      if (!editSquadId) {
+        setIsLoadingSquad(false)
+        return
+      }
+
       setIsLoadingSquad(true)
 
-      const result = await squadService.getById(editSquadId!)
+      const result = await squadService.getById(editSquadId)
 
       if (cancelled) {
         return
@@ -505,15 +530,19 @@ export function SquadBuilderPage() {
     const keptPlayers: Partial<Record<BuilderSlotId, string>> = {}
     const keptRoles: Partial<Record<BuilderSlotId, number>> = {}
 
-    for (const [slotId, playerId] of Object.entries(starterAssignments)) {
-      if (nextSlots.has(slotId as BuilderSlotId) && playerId) {
-        keptPlayers[slotId as BuilderSlotId] = playerId
+    for (const slotId of slotIdsForFormation(formationId)) {
+      const playerId = starterAssignments[slotId]
+
+      if (nextSlots.has(slotId) && playerId) {
+        keptPlayers[slotId] = playerId
       }
     }
 
-    for (const [slotId, roleId] of Object.entries(roleAssignments)) {
-      if (nextSlots.has(slotId as BuilderSlotId) && roleId) {
-        keptRoles[slotId as BuilderSlotId] = roleId
+    for (const slotId of slotIdsForFormation(formationId)) {
+      const roleId = roleAssignments[slotId]
+
+      if (nextSlots.has(slotId) && roleId) {
+        keptRoles[slotId] = roleId
       }
     }
 
@@ -588,8 +617,7 @@ export function SquadBuilderPage() {
     playerId: string,
     sourceSlotId?: string,
   ) {
-    const source =
-      (sourceSlotId as AssignmentSlotId | undefined) ?? findSlotForPlayer(playerId)
+    const source = resolveAssignmentSource(sourceSlotId, playerId)
 
     if (source === targetSlotId) {
       return
@@ -671,8 +699,7 @@ export function SquadBuilderPage() {
     playerId: string,
     sourceSlotId?: string,
   ) {
-    const source =
-      (sourceSlotId as AssignmentSlotId | undefined) ?? findSlotForPlayer(playerId)
+    const source = resolveAssignmentSource(sourceSlotId, playerId)
 
     if (source === targetSlotId) {
       return

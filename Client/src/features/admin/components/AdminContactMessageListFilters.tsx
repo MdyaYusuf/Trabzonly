@@ -17,6 +17,17 @@ type AdminContactMessageListFiltersProps = {
   onClear: () => void
 }
 
+const RESOLVED_FILTER_OPTIONS: ContactMessageResolvedFilter[] = ['all', 'open', 'resolved']
+const SORT_OPTIONS: AdminContactMessageSort[] = ['created-desc', 'created-asc', 'username-asc']
+
+function isResolvedFilter(value: string): value is ContactMessageResolvedFilter {
+  return RESOLVED_FILTER_OPTIONS.includes(value as ContactMessageResolvedFilter)
+}
+
+function isSortOption(value: string): value is AdminContactMessageSort {
+  return SORT_OPTIONS.includes(value as AdminContactMessageSort)
+}
+
 export function AdminContactMessageListFilters({
   search,
   readFilter,
@@ -82,7 +93,13 @@ export function AdminContactMessageListFilters({
           <select
             value={resolvedFilter}
             onChange={(event) => {
-              onResolvedFilterChange(event.target.value as ContactMessageResolvedFilter)
+              const value = event.target.value
+
+              if (!isResolvedFilter(value)) {
+                return
+              }
+
+              onResolvedFilterChange(value)
             }}
             className={selectClass}
           >
@@ -94,7 +111,13 @@ export function AdminContactMessageListFilters({
           <select
             value={sort}
             onChange={(event) => {
-              onSortChange(event.target.value as AdminContactMessageSort)
+              const value = event.target.value
+
+              if (!isSortOption(value)) {
+                return
+              }
+
+              onSortChange(value)
             }}
             className={selectClass}
           >

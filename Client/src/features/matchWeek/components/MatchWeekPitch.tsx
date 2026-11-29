@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { SquadPitchSlotCaption } from '@/features/squads/components/SquadPitchSlotCaption'
 import {
   getFormationConfig,
+  normalizeFormationId,
   pitchRowGridClass,
   pitchRowShiftClass,
   pitchSlotNudgeClass,
 } from '@/features/squads/utils/squadBuilderConfig'
-import type { BuilderFormationId, FormationSlot } from '@/features/squads/utils/squadBuilderTypes'
+import type { FormationSlot } from '@/features/squads/utils/squadBuilderTypes'
 import type { MatchWeekSlotResponseDto } from '../matchWeekTypes'
 import {
   avatarGradientForPlayerId,
@@ -171,7 +172,7 @@ function BenchPlayerCard({
 }
 
 export function MatchWeekPitch({ formation, slots, onPlayerRated }: MatchWeekPitchProps) {
-  const formationConfig = getFormationConfig(formation.trim() as BuilderFormationId)
+  const formationConfig = getFormationConfig(normalizeFormationId(formation))
   const { starters, bench } = splitBoardSlots(slots)
   const playersBySlotId = new Map(
     starters.map((player) => [player.slotKey.trim().toUpperCase(), player]),

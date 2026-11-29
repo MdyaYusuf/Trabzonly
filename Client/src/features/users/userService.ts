@@ -22,7 +22,7 @@ import type {
 
 const API_URL = '/users'
 
-const objectToFormData = (obj: Record<string, unknown>): FormData => {
+const objectToFormData = (obj: object): FormData => {
   const formData = new FormData()
   Object.entries(obj).forEach(([key, value]) => {
     if (value !== undefined && value !== null) {
@@ -145,7 +145,7 @@ const getNewestMembers = async (
 }
 
 const updateProfile = async (request: UpdateUserRequest): Promise<ApiResponse<NoData>> => {
-  const formData = objectToFormData(request as unknown as Record<string, unknown>)
+  const formData = objectToFormData(request)
   return await apiClient<NoData>(`${API_URL}/profile`, {
     method: 'PUT',
     body: formData,

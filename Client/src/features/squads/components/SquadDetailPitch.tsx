@@ -2,11 +2,12 @@ import { CaptainArmband } from './CaptainArmband'
 import { SquadPitchSlotCaption } from './SquadPitchSlotCaption'
 import {
   getFormationConfig,
+  normalizeFormationId,
   pitchRowGridClass,
   pitchRowShiftClass,
   pitchSlotNudgeClass,
 } from '../utils/squadBuilderConfig'
-import type { BuilderFormationId, FormationSlot } from '../utils/squadBuilderTypes'
+import type { FormationSlot } from '../utils/squadBuilderTypes'
 import type { SquadBenchPlayer, SquadPitchPlayer } from '../utils/squadDetailTypes'
 import { builderBadgeClass } from '../utils/squadPoolCategories'
 
@@ -81,7 +82,7 @@ export function SquadDetailPitch({
   players,
   benchPlayers,
 }: SquadDetailPitchProps) {
-  const formationConfig = getFormationConfig(formation.trim() as BuilderFormationId)
+  const formationConfig = getFormationConfig(normalizeFormationId(formation))
   const playersBySlotId = new Map(players.map((player) => [player.slotId, player]))
 
   return (

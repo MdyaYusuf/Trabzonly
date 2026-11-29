@@ -24,6 +24,12 @@ const POSITION_PILLS: { key: PositionGroup; label: string }[] = [
   { key: 'fwd', label: 'Hücum' },
 ]
 
+const SORT_OPTIONS: SortOption[] = ['value-desc', 'rating-desc', 'number-asc', 'apps-desc']
+
+function isSortOption(value: string): value is SortOption {
+  return SORT_OPTIONS.includes(value as SortOption)
+}
+
 const controlClass =
   'h-10 border border-outline-variant/40 bg-surface-container-low font-label text-label-md font-semibold tracking-wider text-on-surface uppercase transition-colors focus:border-primary focus:bg-surface-container-lowest focus:outline-none'
 
@@ -125,7 +131,13 @@ export function PlayerDirectoryFilters({
               value={sort}
               aria-label="Sıralama"
               onChange={(event) => {
-                onSortChange(event.target.value as SortOption)
+                const value = event.target.value
+
+                if (!isSortOption(value)) {
+                  return
+                }
+
+                onSortChange(value)
               }}
             >
               {showMarketSort ? (

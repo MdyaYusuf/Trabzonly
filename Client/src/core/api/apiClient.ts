@@ -108,14 +108,14 @@ export const apiClient = async <T>(
         : {
             success: response.ok,
             message: response.ok ? "" : "Sunucudan içerik dönmedi.",
-            data: null as T,
+            data: null,
             statusCode: response.status,
           };
     } catch {
       result = {
         success: false,
         message: "Sunucu yanıtı okunamadı (Geçersiz format).",
-        data: null as T,
+        data: null,
         statusCode: response.status,
       };
     }

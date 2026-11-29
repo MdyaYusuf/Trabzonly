@@ -1,6 +1,6 @@
 import type { FixtureResponseDto, MatchWeekSlotResponseDto } from '../matchWeekTypes'
 import type { BuilderSlotId, FormationSlot } from '@/features/squads/utils/squadBuilderTypes'
-import { getFormationConfig } from '@/features/squads/utils/squadBuilderConfig'
+import { getFormationConfig, normalizeFormationId } from '@/features/squads/utils/squadBuilderConfig'
 
 const GRADIENTS = [
   'from-[#5a0e27] to-[#1A040B]',
@@ -43,8 +43,8 @@ export function findFormationSlot(
   formation: string,
   slotKey: string,
 ): FormationSlot | undefined {
-  const config = getFormationConfig(formation.trim() as Parameters<typeof getFormationConfig>[0])
-  const key = slotKey.trim().toUpperCase() as BuilderSlotId
+  const config = getFormationConfig(normalizeFormationId(formation))
+  const key = slotKey.trim().toUpperCase()
 
   for (const row of config.rows) {
     const match = row.find((slot) => slot.id === key)

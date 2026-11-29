@@ -5,6 +5,7 @@ import type {
 } from '@/features/users/userTypes'
 import {
   DEFAULT_USER_DISPLAY_TAG,
+  USER_DISPLAY_TAGS,
   type UserDisplayTag,
 } from '@/features/users/utils/userDisplayTags'
 import type { AdminMemberFormDraft, AdminMemberListRow } from './adminMemberTypes'
@@ -29,10 +30,17 @@ function buildInitials(username: string): string {
   const parts = cleaned.split(/[\s._-]+/).filter(Boolean)
 
   if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase()
+    const firstPart = parts[0] ?? ''
+    const secondPart = parts[1] ?? ''
+
+    return `${firstPart.charAt(0)}${secondPart.charAt(0)}`.toUpperCase()
   }
 
   return cleaned.slice(0, 2).toUpperCase()
+}
+
+function isUserDisplayTag(value: string): value is UserDisplayTag {
+  return USER_DISPLAY_TAGS.some((tag) => tag === value)
 }
 
 export function createEmptyAdminMemberFormDraft(): AdminMemberFormDraft {
@@ -125,11 +133,15 @@ export function mapDraftToAdminUpdateRequest(
   draft: AdminMemberFormDraft,
 ): AdminUpdateUserRequest {
   const bio = draft.bio.trim()
+  const displayTag = draft.displayTag.trim()
+  const safeDisplayTag = isUserDisplayTag(displayTag)
+    ? displayTag
+    : DEFAULT_USER_DISPLAY_TAG
 
   return {
     username: draft.username.trim(),
     bio: bio.length > 0 ? bio : null,
-    displayTag: draft.displayTag.trim() as UserDisplayTag,
+    displayTag: safeDisplayTag,
     roleId: draft.roleId,
     isActive: draft.isActive,
     clearProfileImage: draft.clearProfileImage,

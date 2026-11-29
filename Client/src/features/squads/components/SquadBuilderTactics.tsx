@@ -26,6 +26,18 @@ type SquadBuilderTacticsProps = {
   onFreeKickTakerChange: (playerId: string) => void
 }
 
+function isAttackStyleOption(value: string): value is AttackStyleOption {
+  return attackStyleOptions.includes(value as AttackStyleOption)
+}
+
+function isDefenseLineOption(value: string): value is DefenseLineOption {
+  return defenseLineOptions.includes(value as DefenseLineOption)
+}
+
+function isTempoOption(value: string): value is TempoOption {
+  return tempoOptions.includes(value as TempoOption)
+}
+
 export function SquadBuilderTactics({
   attackStyle,
   defenseLine,
@@ -61,7 +73,13 @@ export function SquadBuilderTactics({
             className="font-label w-full cursor-pointer bg-surface-container px-2.5 py-1.5 text-label-md text-on-surface focus:outline-none"
             value={attackStyle}
             onChange={(event) => {
-              onAttackStyleChange(event.target.value as AttackStyleOption)
+              const value = event.target.value
+
+              if (!isAttackStyleOption(value)) {
+                return
+              }
+
+              onAttackStyleChange(value)
             }}
           >
             {attackStyleOptions.map((option) => (
@@ -79,7 +97,13 @@ export function SquadBuilderTactics({
             className="font-label w-full cursor-pointer bg-surface-container px-2.5 py-1.5 text-label-md text-on-surface focus:outline-none"
             value={defenseLine}
             onChange={(event) => {
-              onDefenseLineChange(event.target.value as DefenseLineOption)
+              const value = event.target.value
+
+              if (!isDefenseLineOption(value)) {
+                return
+              }
+
+              onDefenseLineChange(value)
             }}
           >
             {defenseLineOptions.map((option) => (
@@ -97,7 +121,13 @@ export function SquadBuilderTactics({
             className="font-label w-full cursor-pointer bg-surface-container px-2.5 py-1.5 text-label-md text-on-surface focus:outline-none"
             value={tempo}
             onChange={(event) => {
-              onTempoChange(event.target.value as TempoOption)
+              const value = event.target.value
+
+              if (!isTempoOption(value)) {
+                return
+              }
+
+              onTempoChange(value)
             }}
           >
             {tempoOptions.map((option) => (

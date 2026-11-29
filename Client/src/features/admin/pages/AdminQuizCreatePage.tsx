@@ -30,7 +30,9 @@ export function AdminQuizCreatePage() {
       }
 
       if (result.success && result.data && result.data.length > 0) {
-        setCategories(result.data)
+        const categoryItems = result.data
+
+        setCategories(categoryItems)
         setDraft((prev) => {
           if (prev.quizCategoryId > 0) {
             return prev
@@ -38,7 +40,7 @@ export function AdminQuizCreatePage() {
 
           return {
             ...prev,
-            quizCategoryId: result.data![0]!.id,
+            quizCategoryId: categoryItems[0].id,
           }
         })
       } else {
