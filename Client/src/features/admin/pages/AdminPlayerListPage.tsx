@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import playerService from '@/features/players/playerService'
 import { PlayerCategory } from '@/features/players/playerTypes'
 import { AdminPlayerDeleteModal } from '../components/AdminPlayerDeleteModal'
@@ -51,18 +55,30 @@ export function AdminPlayerListPage({
   }, [search])
 
   useEffect(() => {
-    setPage(1)
     setSearch('')
     setDebouncedSearch('')
     setStatusFilter('all')
     setPositionFilter('all')
+    setPage(1)
   }, [category])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, statusFilter, positionFilter, pageSize])
+  const listFiltersKey = `${category}|${debouncedSearch}|${statusFilter}|${positionFilter}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadPlayers() {
@@ -71,14 +87,45 @@ export function AdminPlayerListPage({
       const isActive =
         statusFilter === 'all' ? undefined : statusFilter === 'active'
 
-      const result = await playerService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         positionGroup: positionFilter,
         category,
         isActive,
+      }
+
+      let requestPage = page
+      let result = await playerService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await playerService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -87,10 +134,6 @@ export function AdminPlayerListPage({
       if (result.success && result.data) {
         setRows(result.data.items.map(mapPlayerResponseToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -104,7 +147,7 @@ export function AdminPlayerListPage({
     return () => {
       cancelled = true
     }
-  }, [category, page, pageSize, debouncedSearch, statusFilter, positionFilter, listVersion])
+  }, [category, page, pageSize, debouncedSearch, statusFilter, positionFilter, listVersion, listFiltersKey])
 
   function clearFilters() {
     setSearch('')

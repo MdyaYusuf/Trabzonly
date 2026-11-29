@@ -180,10 +180,6 @@ export function PlayerDetailRatingBar({
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    setSelectedScore(toRatingScore(currentUserScore))
-  }, [playerId])
-
-  useEffect(() => {
     if (currentUserScore != null) {
       setSelectedScore(toRatingScore(currentUserScore))
       return
@@ -191,8 +187,11 @@ export function PlayerDetailRatingBar({
 
     if (!isAuthenticated) {
       setSelectedScore(null)
+      return
     }
-  }, [currentUserScore, isAuthenticated])
+
+    setSelectedScore(null)
+  }, [playerId, currentUserScore, isAuthenticated])
 
   async function handleRate(score: RatingScore) {
     if (isSaving) {

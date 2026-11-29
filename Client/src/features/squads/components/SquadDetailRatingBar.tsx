@@ -169,10 +169,6 @@ export function SquadDetailRatingBar({
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    setSelectedScore(toRatingScore(currentUserScore))
-  }, [squadId, currentUserScore])
-
-  useEffect(() => {
     if (currentUserScore != null) {
       setSelectedScore(toRatingScore(currentUserScore))
       return
@@ -180,8 +176,11 @@ export function SquadDetailRatingBar({
 
     if (!isAuthenticated) {
       setSelectedScore(null)
+      return
     }
-  }, [currentUserScore, isAuthenticated])
+
+    setSelectedScore(null)
+  }, [squadId, currentUserScore, isAuthenticated])
 
   async function handleRate(score: RatingScore) {
     if (isSaving) {

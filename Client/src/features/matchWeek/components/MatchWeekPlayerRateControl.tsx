@@ -152,7 +152,17 @@ export function MatchWeekPlayerRateControl({
   }
 
   useEffect(() => {
-    setSelectedScore(toRatingScore(currentUserScore))
+    if (currentUserScore != null) {
+      setSelectedScore(toRatingScore(currentUserScore))
+      return
+    }
+
+    if (!isAuthenticated) {
+      setSelectedScore(null)
+      return
+    }
+
+    setSelectedScore(null)
   }, [playerId, currentUserScore, isAuthenticated])
 
   useEffect(() => {

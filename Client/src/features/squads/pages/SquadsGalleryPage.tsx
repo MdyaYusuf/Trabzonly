@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import { scrollListToTop } from '@/core/utils/scrollListToTop'
 import { SquadGalleryCard } from '../components/SquadGalleryCard'
 import { SquadsGalleryBreadcrumb } from '../components/SquadsGalleryBreadcrumb'
@@ -35,18 +39,65 @@ export function SquadsGalleryPage() {
     }
   }, [search])
 
+  const listFiltersKey = `${debouncedSearch}|${sortTab}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
+
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadSquads() {
       setIsLoading(true)
 
-      const result = await squadService.getAll({
-        pageNumber: page,
+      const query = {
         pageSize: PAGE_SIZE,
         sort: sortTab,
         search: debouncedSearch,
+      }
+
+      let requestPage = page
+      let result = await squadService.getAll({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize: PAGE_SIZE,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await squadService.getAll({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -70,11 +121,7 @@ export function SquadsGalleryPage() {
     return () => {
       cancelled = true
     }
-  }, [debouncedSearch, page, sortTab])
-
-  function resetPage() {
-    setPage(1)
-  }
+  }, [debouncedSearch, page, sortTab, listFiltersKey])
 
   function handlePageChange(nextPage: number) {
     if (nextPage === page) {
@@ -95,14 +142,8 @@ export function SquadsGalleryPage() {
       <SquadsGalleryFilters
         sortTab={sortTab}
         search={search}
-        onSortTabChange={(tab) => {
-          setSortTab(tab)
-          resetPage()
-        }}
-        onSearchChange={(value) => {
-          setSearch(value)
-          resetPage()
-        }}
+        onSortTabChange={setSortTab}
+        onSearchChange={setSearch}
       />
 
       <div id="kadrolar-listesi" className="w-full bg-background py-space-xl">

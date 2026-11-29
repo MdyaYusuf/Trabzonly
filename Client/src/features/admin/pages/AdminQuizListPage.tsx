@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import quizCategoryService from '@/features/quizzes/quizCategoryService'
 import quizService from '@/features/quizzes/quizService'
 import type { QuizCategoryResponseDto } from '@/features/quizzes/quizTypes'
@@ -45,9 +49,9 @@ export function AdminQuizListPage() {
     }
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, statusFilter, category, sort, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${statusFilter}|${category}|${sort}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -74,6 +78,18 @@ export function AdminQuizListPage() {
   }, [])
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadQuizzes() {
@@ -82,14 +98,45 @@ export function AdminQuizListPage() {
       const isActive =
         statusFilter === 'all' ? undefined : statusFilter === 'active'
 
-      const result = await quizService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         isActive,
         quizCategoryId: category === 'all' ? undefined : Number(category),
         sort,
+      }
+
+      let requestPage = page
+      let result = await quizService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await quizService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -98,10 +145,6 @@ export function AdminQuizListPage() {
       if (result.success && result.data) {
         setRows(result.data.items.map(mapQuizAdminItemToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -115,7 +158,7 @@ export function AdminQuizListPage() {
     return () => {
       cancelled = true
     }
-  }, [page, pageSize, debouncedSearch, statusFilter, category, sort, listVersion])
+  }, [page, pageSize, debouncedSearch, statusFilter, category, sort, listVersion, listFiltersKey])
 
   const categoryOptions = useMemo(
     () => buildAdminQuizCategoryFilterOptions(categories),

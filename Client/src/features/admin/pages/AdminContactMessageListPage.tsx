@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import contactMessageService from '@/features/contactMessages/contactMessageService'
 import type {
   ContactMessageAdminListItemDto,
@@ -40,11 +44,23 @@ export function AdminContactMessageListPage() {
     }
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, readFilter, resolvedFilter, sort, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${readFilter}|${resolvedFilter}|${sort}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadMessages() {
@@ -55,14 +71,45 @@ export function AdminContactMessageListPage() {
       const isResolved =
         resolvedFilter === 'all' ? undefined : resolvedFilter === 'resolved'
 
-      const result = await contactMessageService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         isRead,
         isResolved,
         sort,
+      }
+
+      let requestPage = page
+      let result = await contactMessageService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await contactMessageService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -71,10 +118,6 @@ export function AdminContactMessageListPage() {
       if (result.success && result.data) {
         setMessages(result.data.items)
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setMessages([])
         setTotalCount(0)
@@ -88,7 +131,7 @@ export function AdminContactMessageListPage() {
     return () => {
       cancelled = true
     }
-  }, [page, pageSize, debouncedSearch, readFilter, resolvedFilter, sort, listVersion])
+  }, [page, pageSize, debouncedSearch, readFilter, resolvedFilter, sort, listVersion, listFiltersKey])
 
   function clearFilters() {
     setSearch('')

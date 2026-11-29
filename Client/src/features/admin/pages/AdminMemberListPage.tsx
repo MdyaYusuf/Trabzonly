@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import roleService from '@/features/roles/roleService'
 import userService from '@/features/users/userService'
 import { AdminMemberActiveModal } from '../components/AdminMemberActiveModal'
@@ -45,9 +49,9 @@ export function AdminMemberListPage() {
     }
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, roleId, statusFilter, sort, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${roleId}|${statusFilter}|${sort}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -79,6 +83,18 @@ export function AdminMemberListPage() {
   }, [])
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadMembers() {
@@ -87,14 +103,45 @@ export function AdminMemberListPage() {
       const isActive =
         statusFilter === 'all' ? undefined : statusFilter === 'active'
 
-      const result = await userService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         roleId: roleId === 'all' ? undefined : roleId,
         isActive,
         sort,
+      }
+
+      let requestPage = page
+      let result = await userService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await userService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -103,10 +150,6 @@ export function AdminMemberListPage() {
       if (result.success && result.data) {
         setRows(result.data.items.map(mapUserAdminItemToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -120,7 +163,7 @@ export function AdminMemberListPage() {
     return () => {
       cancelled = true
     }
-  }, [page, pageSize, debouncedSearch, roleId, statusFilter, sort, listVersion])
+  }, [page, pageSize, debouncedSearch, roleId, statusFilter, sort, listVersion, listFiltersKey])
 
   function clearFilters() {
     setSearch('')

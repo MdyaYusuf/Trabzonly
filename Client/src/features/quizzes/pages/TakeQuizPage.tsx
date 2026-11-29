@@ -199,12 +199,15 @@ export function TakeQuizPage() {
     setPhase('revealed')
   }
 
+  const resolveAnswerRef = useRef(resolveAnswer)
+  resolveAnswerRef.current = resolveAnswer
+
   useEffect(() => {
     if (phase !== 'answering' || remainingSeconds > 0) {
       return
     }
 
-    void resolveAnswer(null)
+    void resolveAnswerRef.current(null)
   }, [phase, remainingSeconds])
 
   async function submitAndFinish(finalAnswers: Record<number, number>) {

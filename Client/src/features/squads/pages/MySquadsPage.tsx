@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import { MySquadsBreadcrumb } from '../components/MySquadsBreadcrumb'
 import { MySquadsHero } from '../components/MySquadsHero'
 import { SquadGalleryCard } from '../components/SquadGalleryCard'
@@ -32,18 +36,65 @@ export function MySquadsPage() {
     }
   }, [search])
 
+  const listFiltersKey = `${debouncedSearch}|${sortTab}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
+
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadSquads() {
       setIsLoading(true)
 
-      const result = await squadService.getMine({
-        pageNumber: page,
+      const query = {
         pageSize: PAGE_SIZE,
         sort: sortTab,
         search: debouncedSearch,
+      }
+
+      let requestPage = page
+      let result = await squadService.getMine({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize: PAGE_SIZE,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await squadService.getMine({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -67,11 +118,7 @@ export function MySquadsPage() {
     return () => {
       cancelled = true
     }
-  }, [debouncedSearch, page, sortTab])
-
-  function resetPage() {
-    setPage(1)
-  }
+  }, [debouncedSearch, page, sortTab, listFiltersKey])
 
   const currentPage = Math.min(page, totalPages)
 
@@ -84,14 +131,8 @@ export function MySquadsPage() {
         sortTab={sortTab}
         search={search}
         searchPlaceholder="Kadro adı ara…"
-        onSortTabChange={(tab) => {
-          setSortTab(tab)
-          resetPage()
-        }}
-        onSearchChange={(value) => {
-          setSearch(value)
-          resetPage()
-        }}
+        onSortTabChange={setSortTab}
+        onSearchChange={setSearch}
       />
 
       <div className="w-full bg-background py-space-xl">
@@ -112,14 +153,12 @@ export function MySquadsPage() {
             </div>
           )}
 
-          <div className="mt-space-lg">
-            <SquadsGalleryPagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              onPageChange={setPage}
-            />
-          </div>
+          <SquadsGalleryPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            onPageChange={setPage}
+          />
         </div>
       </div>
     </main>

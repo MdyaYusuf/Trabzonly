@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import playerService from '@/features/players/playerService'
 import seasonService from '@/features/seasons/seasonService'
 import playerStatsService from '@/features/stats/playerStatsService'
@@ -59,9 +63,9 @@ export function AdminStatisticListPage() {
     }
   }, [team])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, debouncedTeam, seasonId, playerId, sort, positionGroup, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${debouncedTeam}|${seasonId}|${playerId}|${sort}|${positionGroup}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -107,13 +111,24 @@ export function AdminStatisticListPage() {
   }, [])
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadStats() {
       setIsLoading(true)
 
-      const result = await playerStatsService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         seasonId: seasonId === 'all' ? undefined : seasonId,
@@ -121,7 +136,39 @@ export function AdminStatisticListPage() {
         team: debouncedTeam || undefined,
         positionGroup,
         sort,
+      }
+
+      let requestPage = page
+      let result = await playerStatsService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await playerStatsService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -130,10 +177,6 @@ export function AdminStatisticListPage() {
       if (result.success && result.data) {
         setRows(result.data.items.map(mapPlayerStatsResponseToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -157,6 +200,7 @@ export function AdminStatisticListPage() {
     sort,
     positionGroup,
     listVersion,
+    listFiltersKey,
   ])
 
   function clearFilters() {

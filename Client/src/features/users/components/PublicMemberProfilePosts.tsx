@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { shouldSkipListFetch } from '@/core/utils/listPagination'
 import { useAppSelector } from '@/core/store/hooks'
 import { authService } from '@/features/auth/authService'
 import { PostCard } from '@/features/posts/components/PostCard'
@@ -42,13 +43,28 @@ export function PublicMemberProfilePosts({ userId }: PublicMemberProfilePostsPro
     postsRef.current = posts
   }, [posts])
 
-  useEffect(() => {
-    setPage(1)
-    setReloadToken(0)
-    setHasTrimmedWindow(false)
-  }, [userId])
+  const listFiltersKey = userId
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (prevListFiltersKeyRef.current !== listFiltersKey) {
+      setReloadToken(0)
+      setHasTrimmedWindow(false)
+    }
+
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
     const isFirstPage = page === 1
 
@@ -123,7 +139,7 @@ export function PublicMemberProfilePosts({ userId }: PublicMemberProfilePostsPro
     return () => {
       cancelled = true
     }
-  }, [userId, page, reloadToken, isAuthenticated, currentUserId])
+  }, [userId, page, reloadToken, isAuthenticated, currentUserId, listFiltersKey])
 
   useLayoutEffect(() => {
     const el = feedScrollEl

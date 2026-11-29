@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import pollService from '@/features/polls/pollService'
 import { AdminPollDeactivateModal } from '../components/AdminPollDeactivateModal'
 import { AdminPollListFilters } from '../components/AdminPollListFilters'
@@ -40,11 +44,23 @@ export function AdminPollListPage() {
     }
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, statusFilter, scopeFilter, sort, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${statusFilter}|${scopeFilter}|${sort}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadPolls() {
@@ -53,14 +69,45 @@ export function AdminPollListPage() {
       const isActive =
         statusFilter === 'all' ? undefined : statusFilter === 'active'
 
-      const result = await pollService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         isActive,
         scope: scopeFilter === 'all' ? undefined : scopeFilter,
         sort,
+      }
+
+      let requestPage = page
+      let result = await pollService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await pollService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -69,10 +116,6 @@ export function AdminPollListPage() {
       if (result.success && result.data) {
         setRows(result.data.items.map(mapPollAdminItemToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage(page - 1)
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -86,7 +129,7 @@ export function AdminPollListPage() {
     return () => {
       cancelled = true
     }
-  }, [debouncedSearch, statusFilter, scopeFilter, sort, page, pageSize, listVersion])
+  }, [debouncedSearch, statusFilter, scopeFilter, sort, page, pageSize, listVersion, listFiltersKey])
 
   function clearFilters() {
     setSearch('')

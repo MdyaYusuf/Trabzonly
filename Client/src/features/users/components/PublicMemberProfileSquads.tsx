@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import { SquadGalleryCard } from '@/features/squads/components/SquadGalleryCard'
 import { SquadsGalleryPagination } from '@/features/squads/components/SquadsGalleryPagination'
 import squadService from '@/features/squads/squadService'
@@ -19,21 +23,61 @@ export function PublicMemberProfileSquads({ userId }: PublicMemberProfileSquadsP
   const [totalPages, setTotalPages] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    setPage(1)
-  }, [userId])
+  const listFiltersKey = userId
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadSquads() {
       setIsLoading(true)
 
-      const result = await squadService.getByUserId(userId, {
-        pageNumber: page,
+      let requestPage = page
+      let result = await squadService.getByUserId(userId, {
+        pageNumber: requestPage,
         pageSize: PAGE_SIZE,
         sort: 'newest',
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize: PAGE_SIZE,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await squadService.getByUserId(userId, {
+            pageNumber: requestPage,
+            pageSize: PAGE_SIZE,
+            sort: 'newest',
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -57,7 +101,7 @@ export function PublicMemberProfileSquads({ userId }: PublicMemberProfileSquadsP
     return () => {
       cancelled = true
     }
-  }, [userId, page])
+  }, [userId, page, listFiltersKey])
 
   const currentPage = Math.min(page, totalPages)
 
@@ -78,21 +122,19 @@ export function PublicMemberProfileSquads({ userId }: PublicMemberProfileSquadsP
   }
 
   return (
-    <section className="flex flex-col gap-space-md">
-      <div className="grid grid-cols-1 gap-gutter md:grid-cols-2 lg:grid-cols-3">
+    <div className="flex flex-col gap-space-md">
+      <div className="grid grid-cols-1 gap-gutter md:grid-cols-2">
         {squads.map((squad) => (
           <SquadGalleryCard key={squad.id} squad={squad} />
         ))}
       </div>
 
-      {totalCount > 0 ? (
-        <SquadsGalleryPagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          onPageChange={setPage}
-        />
-      ) : null}
-    </section>
+      <SquadsGalleryPagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        onPageChange={setPage}
+      />
+    </div>
   )
 }

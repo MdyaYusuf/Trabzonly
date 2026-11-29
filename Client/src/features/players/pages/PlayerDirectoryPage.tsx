@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import { scrollListToTop } from '@/core/utils/scrollListToTop'
 import { PlayerCard } from '../components/PlayerCard'
 import { PlayerDirectoryBreadcrumb } from '../components/PlayerDirectoryBreadcrumb'
@@ -53,7 +57,6 @@ export function PlayerDirectoryPage() {
   }, [category])
 
   useEffect(() => {
-    setPage(1)
     setSort(defaultSortForCategory(category))
   }, [category])
 
@@ -89,20 +92,67 @@ export function PlayerDirectoryPage() {
     }
   }, [category])
 
+  const listFiltersKey = `${category}|${debouncedSearch}|${positionFilter}|${sort}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
+
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadPlayers() {
       setIsLoading(true)
 
-      const result = await playerService.getAll({
-        pageNumber: page,
+      const query = {
         pageSize: PAGE_SIZE,
         search: debouncedSearch || undefined,
         positionGroup: positionFilter,
         category,
         sort,
+      }
+
+      let requestPage = page
+      let result = await playerService.getAll({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize: PAGE_SIZE,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await playerService.getAll({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -111,12 +161,6 @@ export function PlayerDirectoryPage() {
       if (result.success && result.data) {
         setPlayers(result.data.items.map((player, index) => mapPlayerToCardData(player, index)))
         setTotalCount(result.data.totalCount)
-
-        const maxPage = Math.max(1, Math.ceil(result.data.totalCount / PAGE_SIZE))
-
-        if (page > maxPage) {
-          setPage(maxPage)
-        }
       } else {
         setPlayers([])
         setTotalCount(0)
@@ -130,7 +174,7 @@ export function PlayerDirectoryPage() {
     return () => {
       cancelled = true
     }
-  }, [category, debouncedSearch, page, positionFilter, sort])
+  }, [category, debouncedSearch, page, positionFilter, sort, listFiltersKey])
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)

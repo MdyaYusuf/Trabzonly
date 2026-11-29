@@ -44,12 +44,6 @@ export function AdminPlayerCreateEditPage({
   const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
-    if (mode === 'create') {
-      setDraft(createEmptyAdminPlayerFormDraft(category))
-    }
-  }, [category, mode])
-
-  useEffect(() => {
     let cancelled = false
 
     async function loadPositions() {

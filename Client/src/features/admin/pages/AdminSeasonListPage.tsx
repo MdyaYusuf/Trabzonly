@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  clampRequestedListPage,
+  shouldSkipListFetch,
+} from '@/core/utils/listPagination'
 import seasonService from '@/features/seasons/seasonService'
 import { AdminSeasonDeleteModal } from '../components/AdminSeasonDeleteModal'
 import { AdminSeasonListFilters } from '../components/AdminSeasonListFilters'
@@ -38,11 +42,23 @@ export function AdminSeasonListPage() {
     }
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, statusFilter, sort, pageSize])
+  const listFiltersKey = `${debouncedSearch}|${statusFilter}|${sort}|${pageSize}`
+  const prevListFiltersKeyRef = useRef(listFiltersKey)
+  const suppressNextFetchRef = useRef(false)
 
   useEffect(() => {
+    if (
+      shouldSkipListFetch({
+        prevFiltersKeyRef: prevListFiltersKeyRef,
+        filtersKey: listFiltersKey,
+        page,
+        setPage,
+        suppressNextFetchRef,
+      })
+    ) {
+      return
+    }
+
     let cancelled = false
 
     async function loadSeasons() {
@@ -51,13 +67,44 @@ export function AdminSeasonListPage() {
       const isActive =
         statusFilter === 'all' ? undefined : statusFilter === 'active'
 
-      const result = await seasonService.getAllForAdmin({
-        pageNumber: page,
+      const query = {
         pageSize,
         search: debouncedSearch || undefined,
         isActive,
         sort,
+      }
+
+      let requestPage = page
+      let result = await seasonService.getAllForAdmin({
+        ...query,
+        pageNumber: requestPage,
       })
+
+      if (cancelled) {
+        return
+      }
+
+      if (result.success && result.data) {
+        const clampedPage = clampRequestedListPage({
+          requestedPage: requestPage,
+          totalCount: result.data.totalCount,
+          pageSize,
+          setPage,
+          suppressNextFetchRef,
+        })
+
+        if (clampedPage !== requestPage) {
+          requestPage = clampedPage
+          result = await seasonService.getAllForAdmin({
+            ...query,
+            pageNumber: requestPage,
+          })
+
+          if (cancelled) {
+            return
+          }
+        }
+      }
 
       if (cancelled) {
         return
@@ -66,10 +113,6 @@ export function AdminSeasonListPage() {
       if (result.success && result.data) {
         setRows(result.data.items.map(mapSeasonResponseToListRow))
         setTotalCount(result.data.totalCount)
-
-        if (result.data.items.length === 0 && result.data.totalCount > 0 && page > 1) {
-          setPage((prev) => Math.max(1, prev - 1))
-        }
       } else {
         setRows([])
         setTotalCount(0)
@@ -83,7 +126,7 @@ export function AdminSeasonListPage() {
     return () => {
       cancelled = true
     }
-  }, [page, pageSize, debouncedSearch, statusFilter, sort, listVersion])
+  }, [page, pageSize, debouncedSearch, statusFilter, sort, listVersion, listFiltersKey])
 
   function clearFilters() {
     setSearch('')
