@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ReactionButtons } from '../../../core/components/ReactionButtons'
@@ -23,7 +23,7 @@ type PostCardProps = {
   post: FeedPostCard
 }
 
-export function PostCard({ post }: PostCardProps) {
+export const PostCard = memo(function PostCard({ post }: PostCardProps) {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated)
   const currentUserId = useAppSelector((state) => state.auth.user?.id)
   const detailPath = `/gonderiler/${post.id}`
@@ -277,4 +277,4 @@ export function PostCard({ post }: PostCardProps) {
       </div>
     </article>
   )
-}
+})

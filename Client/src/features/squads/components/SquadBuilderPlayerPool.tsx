@@ -15,11 +15,7 @@ import {
 type SquadBuilderPlayerPoolProps = {
   players: BuilderPlayer[]
   assignments: Partial<Record<AssignmentSlotId, string>>
-  search: string
-  posFilter: BuilderPosGroup
   enabledCategories: Set<PlayerCategory>
-  onSearchChange: (value: string) => void
-  onPosFilterChange: (value: BuilderPosGroup) => void
   onToggleCategory: (category: PlayerCategory) => void
   onAssign: (playerId: string) => void
 }
@@ -50,15 +46,13 @@ function slotLabelForPlayer(
 export function SquadBuilderPlayerPool({
   players,
   assignments,
-  search,
-  posFilter,
   enabledCategories,
-  onSearchChange,
-  onPosFilterChange,
   onToggleCategory,
   onAssign,
 }: SquadBuilderPlayerPoolProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const [search, setSearch] = useState('')
+  const [posFilter, setPosFilter] = useState<BuilderPosGroup>('ALL')
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
 
@@ -182,7 +176,7 @@ export function SquadBuilderPlayerPool({
                   key={tab.id}
                   type="button"
                   onClick={() => {
-                    onPosFilterChange(tab.id)
+                    setPosFilter(tab.id)
                   }}
                   className={
                     isActive
@@ -211,7 +205,7 @@ export function SquadBuilderPlayerPool({
               type="search"
               value={search}
               onChange={(event) => {
-                onSearchChange(event.target.value)
+                setSearch(event.target.value)
               }}
             />
           </div>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { RouteFallback } from '@/core/components/RouteFallback'
 import { AdminNavPanel } from '@/features/admin/components/AdminNavPanel'
 import { AdminSidebar } from '@/features/admin/components/AdminSidebar'
 import { AdminTopBar } from '@/features/admin/components/AdminTopBar'
@@ -78,7 +79,9 @@ export function AdminLayout() {
         />
 
         <div className="flex-1 overflow-y-auto">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
     </div>

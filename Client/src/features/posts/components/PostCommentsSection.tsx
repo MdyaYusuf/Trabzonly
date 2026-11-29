@@ -23,6 +23,127 @@ type PostCommentsSectionProps = {
 
 const PAGE_COUNT = 20
 
+type RootCommentFormProps = {
+  displayUsername: string
+  profileImageUrl?: string | null
+  placeholder: string
+  isSubmitting: boolean
+  onSubmit: (content: string) => Promise<boolean>
+}
+
+function RootCommentForm({
+  displayUsername,
+  profileImageUrl,
+  placeholder,
+  isSubmitting,
+  onSubmit,
+}: RootCommentFormProps) {
+  const [commentDraft, setCommentDraft] = useState('')
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const content = commentDraft.trim()
+
+    if (!content || isSubmitting) {
+      return
+    }
+
+    if (await onSubmit(content)) {
+      setCommentDraft('')
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-space-sm bg-surface-container-low p-space-md"
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <div className="flex items-center gap-space-sm">
+        <CommentAuthorAvatar
+          username={displayUsername}
+          profileImageUrl={profileImageUrl}
+          size="sm"
+          linkToProfile={false}
+        />
+        <div className="flex flex-col">
+          <span className="font-label text-label-md font-bold text-on-surface">
+            @{displayUsername}
+          </span>
+        </div>
+      </div>
+      <textarea
+        className="font-body w-full resize-none bg-surface-container-lowest p-space-sm text-body-md text-on-surface outline-none transition-all focus:ring-1 focus:ring-primary"
+        placeholder={placeholder}
+        rows={3}
+        value={commentDraft}
+        onChange={(event) => setCommentDraft(event.target.value)}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-space-sm pt-space-xs">
+        <button
+          type="submit"
+          disabled={isSubmitting || commentDraft.trim().length === 0}
+          className="font-label flex items-center gap-2 bg-primary px-space-lg py-space-xs text-label-md font-bold tracking-wider text-on-primary uppercase transition-all hover:bg-primary-container disabled:opacity-50"
+        >
+          <span>Yorum Gönder</span>
+          <span className="material-symbols-outlined text-[16px]">send</span>
+        </button>
+      </div>
+    </form>
+  )
+}
+
+type ReplyCommentFormProps = {
+  isSubmitting: boolean
+  onCancel: () => void
+  onSubmit: (content: string) => Promise<boolean>
+}
+
+function ReplyCommentForm({ isSubmitting, onCancel, onSubmit }: ReplyCommentFormProps) {
+  const [replyDraft, setReplyDraft] = useState('')
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const content = replyDraft.trim()
+
+    if (!content || isSubmitting) {
+      return
+    }
+
+    await onSubmit(content)
+  }
+
+  return (
+    <form
+      className="ml-space-md flex flex-col gap-space-sm border-l-2 border-l-secondary bg-surface-container-lowest p-space-sm pl-space-md"
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <textarea
+        className="font-body w-full resize-none bg-surface p-space-sm text-body-sm text-on-surface outline-none focus:ring-1 focus:ring-primary"
+        rows={2}
+        placeholder="Cevabını yaz..."
+        value={replyDraft}
+        onChange={(event) => setReplyDraft(event.target.value)}
+      />
+      <div className="flex justify-end gap-space-xs">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="font-label px-space-sm py-1 text-label-md text-on-surface-variant uppercase"
+        >
+          Vazgeç
+        </button>
+        <button
+          type="submit"
+          disabled={isSubmitting || replyDraft.trim().length === 0}
+          className="font-label bg-primary px-space-md py-1 text-label-md font-bold text-on-primary uppercase disabled:opacity-50"
+        >
+          Gönder
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function formatRelativeTime(isoDate: string): string {
   const created = new Date(isoDate).getTime()
   const now = Date.now()
@@ -76,9 +197,7 @@ export function PostCommentsSection({
 }: PostCommentsSectionProps) {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth)
   const [commentSort, setCommentSort] = useState<CommentSort>('liked')
-  const [commentDraft, setCommentDraft] = useState('')
   const [replyingToId, setReplyingToId] = useState<string | null>(null)
-  const [replyDraft, setReplyDraft] = useState('')
   const [comments, setComments] = useState<CommentResponseDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -206,25 +325,29 @@ export function PostCommentsSection({
     }
   }, [postId, commentSort, isAuthenticated, user?.id])
 
-  const rootComments = comments.filter((comment) => !comment.parentCommentId)
-  const repliesByParent = comments.reduce<Record<string, CommentResponseDto[]>>((acc, comment) => {
-    if (!comment.parentCommentId) {
-      return acc
-    }
+  const rootComments = useMemo(
+    () => comments.filter((comment) => !comment.parentCommentId),
+    [comments],
+  )
+  const repliesByParent = useMemo(
+    () =>
+      comments.reduce<Record<string, CommentResponseDto[]>>((acc, comment) => {
+        if (!comment.parentCommentId) {
+          return acc
+        }
 
-    const existing = acc[comment.parentCommentId] ?? []
-    existing.push(comment)
-    acc[comment.parentCommentId] = existing
-    return acc
-  }, {})
+        const existing = acc[comment.parentCommentId] ?? []
+        existing.push(comment)
+        acc[comment.parentCommentId] = existing
+        return acc
+      }, {}),
+    [comments],
+  )
 
-  async function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const content = commentDraft.trim()
+  async function handleCommentSubmit(content: string): Promise<boolean> {
 
     if (!content || !isAuthenticated || isSubmitting) {
-      return
+      return false
     }
 
     setIsSubmitting(true)
@@ -236,26 +359,27 @@ export function PostCommentsSection({
       })
 
       if (!result.success) {
-        return
+        return false
       }
 
-      setCommentDraft('')
       onCommentCountChange(commentCount + 1)
       await loadComments()
+      return true
     } catch {
       // apiClient already surfaces errors via toast
+      return false
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleReplySubmit(event: FormEvent<HTMLFormElement>, parentCommentId: string) {
-    event.preventDefault()
-
-    const content = replyDraft.trim()
+  async function handleReplySubmit(
+    content: string,
+    parentCommentId: string,
+  ): Promise<boolean> {
 
     if (!content || !isAuthenticated || isSubmitting) {
-      return
+      return false
     }
 
     setIsSubmitting(true)
@@ -268,15 +392,16 @@ export function PostCommentsSection({
       })
 
       if (!result.success) {
-        return
+        return false
       }
 
-      setReplyDraft('')
       setReplyingToId(null)
       onCommentCountChange(commentCount + 1)
       await loadComments()
+      return true
     } catch {
       // apiClient already surfaces errors via toast
+      return false
     } finally {
       setIsSubmitting(false)
     }
@@ -351,41 +476,13 @@ export function PostCommentsSection({
       </div>
 
       {isAuthenticated ? (
-        <form
-          className="flex flex-col gap-space-sm bg-surface-container-low p-space-md"
+        <RootCommentForm
+          displayUsername={displayUsername}
+          profileImageUrl={user?.profileImageUrl}
+          placeholder={commentPlaceholder}
+          isSubmitting={isSubmitting}
           onSubmit={handleCommentSubmit}
-        >
-          <div className="flex items-center gap-space-sm">
-            <CommentAuthorAvatar
-              username={displayUsername}
-              profileImageUrl={user?.profileImageUrl}
-              size="sm"
-              linkToProfile={false}
-            />
-            <div className="flex flex-col">
-              <span className="font-label text-label-md font-bold text-on-surface">
-                @{displayUsername}
-              </span>
-            </div>
-          </div>
-          <textarea
-            className="font-body w-full resize-none bg-surface-container-lowest p-space-sm text-body-md text-on-surface outline-none transition-all focus:ring-1 focus:ring-primary"
-            placeholder={commentPlaceholder}
-            rows={3}
-            value={commentDraft}
-            onChange={(event) => setCommentDraft(event.target.value)}
-          />
-          <div className="flex flex-wrap items-center justify-end gap-space-sm pt-space-xs">
-            <button
-              type="submit"
-              disabled={isSubmitting || commentDraft.trim().length === 0}
-              className="font-label flex items-center gap-2 bg-primary px-space-lg py-space-xs text-label-md font-bold tracking-wider text-on-primary uppercase transition-all hover:bg-primary-container disabled:opacity-50"
-            >
-              <span>Yorum Gönder</span>
-              <span className="material-symbols-outlined text-[16px]">send</span>
-            </button>
-          </div>
-        </form>
+        />
       ) : (
         <div className="bg-surface-container-low p-space-md">
           <p className="font-body text-body-md text-on-surface-variant">
@@ -486,7 +583,6 @@ export function PostCommentsSection({
                         setReplyingToId((current) =>
                           current === comment.id ? null : comment.id,
                         )
-                        setReplyDraft('')
                       }}
                       className="inline-flex cursor-pointer items-center gap-1 hover:text-primary"
                     >
@@ -502,37 +598,11 @@ export function PostCommentsSection({
                 </div>
 
                 {replyingToId === comment.id ? (
-                  <form
-                    className="ml-space-md flex flex-col gap-space-sm border-l-2 border-l-secondary bg-surface-container-lowest p-space-sm pl-space-md"
-                    onSubmit={(event) => void handleReplySubmit(event, comment.id)}
-                  >
-                    <textarea
-                      className="font-body w-full resize-none bg-surface p-space-sm text-body-sm text-on-surface outline-none focus:ring-1 focus:ring-primary"
-                      rows={2}
-                      placeholder="Cevabını yaz..."
-                      value={replyDraft}
-                      onChange={(event) => setReplyDraft(event.target.value)}
-                    />
-                    <div className="flex justify-end gap-space-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReplyingToId(null)
-                          setReplyDraft('')
-                        }}
-                        className="font-label px-space-sm py-1 text-label-md text-on-surface-variant uppercase"
-                      >
-                        Vazgeç
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isSubmitting || replyDraft.trim().length === 0}
-                        className="font-label bg-primary px-space-md py-1 text-label-md font-bold text-on-primary uppercase disabled:opacity-50"
-                      >
-                        Gönder
-                      </button>
-                    </div>
-                  </form>
+                  <ReplyCommentForm
+                    isSubmitting={isSubmitting}
+                    onCancel={() => setReplyingToId(null)}
+                    onSubmit={(content) => handleReplySubmit(content, comment.id)}
+                  />
                 ) : null}
 
                 {replies.map((reply) => (

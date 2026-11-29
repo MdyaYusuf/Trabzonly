@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   AssignmentSlotId,
   BuilderPlayer,
@@ -10,12 +11,8 @@ import { MATCH_WEEK_MAX_BENCH } from '../utils/adminMatchWeekLineupUtils'
 type AdminMatchWeekPlayerPoolProps = {
   players: BuilderPlayer[]
   assignments: Partial<Record<AssignmentSlotId, string>>
-  search: string
-  posFilter: BuilderPosGroup
   starterFilled: number
   benchFilled: number
-  onSearchChange: (value: string) => void
-  onPosFilterChange: (value: BuilderPosGroup) => void
   onAssign: (playerId: string) => void
 }
 
@@ -43,14 +40,12 @@ function slotLabelForPlayer(
 export function AdminMatchWeekPlayerPool({
   players,
   assignments,
-  search,
-  posFilter,
   starterFilled,
   benchFilled,
-  onSearchChange,
-  onPosFilterChange,
   onAssign,
 }: AdminMatchWeekPlayerPoolProps) {
+  const [search, setSearch] = useState('')
+  const [posFilter, setPosFilter] = useState<BuilderPosGroup>('ALL')
   const startersComplete = starterFilled >= 11
 
   const filtered = players.filter((player) => {
@@ -101,7 +96,7 @@ export function AdminMatchWeekPlayerPool({
             type="search"
             value={search}
             onChange={(event) => {
-              onSearchChange(event.target.value)
+              setSearch(event.target.value)
             }}
           />
         </div>
@@ -115,7 +110,7 @@ export function AdminMatchWeekPlayerPool({
                 key={tab.id}
                 type="button"
                 onClick={() => {
-                  onPosFilterChange(tab.id)
+                  setPosFilter(tab.id)
                 }}
                 className={
                   isActive

@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import categoryService from '../../categories/categoryService'
 import type { CategoryResponseDto } from '../../categories/categoryTypes'
-import { PostEditorForm } from '../components/PostEditorForm'
+import {
+  PostEditorForm,
+  type PostEditorFormHandle,
+} from '../components/PostEditorForm'
 import {
   PostEditorSidebar,
   type PostEditorPollOptionDraft,
@@ -32,12 +35,14 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
   const postId = params.postId
   const cancelTo =
     mode === 'edit' && postId ? `/gonderiler/${postId}` : '/gonderiler'
+  const editorFormRef = useRef<PostEditorFormHandle>(null)
 
   const [categories, setCategories] = useState<CategoryResponseDto[]>([])
   const [title, setTitle] = useState('')
   const [categoryId, setCategoryId] = useState<number | ''>('')
-  const [summary, setSummary] = useState('')
-  const [body, setBody] = useState('')
+  const [initialSummary, setInitialSummary] = useState('')
+  const [initialBody, setInitialBody] = useState('')
+  const [hasBodyContent, setHasBodyContent] = useState(false)
   const [pollQuestion, setPollQuestion] = useState('')
   const [pollOptions, setPollOptions] = useState<PostEditorPollOptionDraft[]>(
     createDefaultPollOptions,
@@ -52,7 +57,7 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   const canPublish =
-    title.trim().length > 0 && body.trim().length > 0 && categoryId !== '' && !isSubmitting
+    title.trim().length > 0 && hasBodyContent && categoryId !== '' && !isSubmitting
 
   useEffect(() => {
     let cancelled = false
@@ -102,8 +107,9 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
         const post = result.data
         setTitle(post.title)
         setCategoryId(post.categoryId)
-        setSummary(post.description ?? '')
-        setBody(post.content)
+        setInitialSummary(post.description ?? '')
+        setInitialBody(post.content)
+        setHasBodyContent(post.content.trim().length > 0)
         setIsActive(post.isActive)
         setHasExistingPoll(Boolean(post.poll))
         setExistingPollQuestion(post.poll?.question ?? null)
@@ -129,7 +135,9 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
 
   async function handlePublish() {
     const trimmedTitle = title.trim()
-    const trimmedBody = body.trim()
+    const editorValues = editorFormRef.current?.getValues()
+    const trimmedSummary = editorValues?.summary.trim() ?? ''
+    const trimmedBody = editorValues?.body.trim() ?? ''
 
     if (!trimmedTitle || !trimmedBody || categoryId === '') {
       setStatusMessage('Başlık, kategori ve içerik zorunludur.')
@@ -164,7 +172,7 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
         const result = await postService.update({
           id: postId,
           title: trimmedTitle,
-          description: summary.trim() || undefined,
+          description: trimmedSummary || undefined,
           content: trimmedBody,
           categoryId,
           isActive,
@@ -182,7 +190,7 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
 
       const result = await postService.add({
         title: trimmedTitle,
-        description: summary.trim() || undefined,
+        description: trimmedSummary || undefined,
         content: trimmedBody,
         categoryId,
         poll: pollPayload,
@@ -240,10 +248,10 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
           <div className="grid grid-cols-1 items-stretch gap-gutter lg:grid-cols-12">
             <div className="lg:col-span-8">
               <PostEditorForm
-                summary={summary}
-                body={body}
-                onSummaryChange={setSummary}
-                onBodyChange={setBody}
+                ref={editorFormRef}
+                initialSummary={initialSummary}
+                initialBody={initialBody}
+                onBodyFilledChange={setHasBodyContent}
               />
             </div>
 

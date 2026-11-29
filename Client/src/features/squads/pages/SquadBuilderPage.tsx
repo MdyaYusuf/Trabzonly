@@ -46,7 +46,6 @@ import type {
   BenchSlotId,
   BuilderFormationId,
   BuilderPlayer,
-  BuilderPosGroup,
   BuilderSlotId,
   DefenseLineOption,
   TempoOption,
@@ -99,8 +98,6 @@ export function SquadBuilderPage() {
   const [benchAssignments, setBenchAssignments] = useState<Partial<Record<BenchSlotId, string>>>(
     {},
   )
-  const [search, setSearch] = useState('')
-  const [posFilter, setPosFilter] = useState<BuilderPosGroup>('ALL')
   const [enabledCategories, setEnabledCategories] = useState<Set<PlayerCategory>>(
     () => new Set(DEFAULT_ENABLED_POOL_CATEGORIES),
   )
@@ -950,11 +947,7 @@ export function SquadBuilderPage() {
           <SquadBuilderPlayerPool
             players={poolPlayers}
             assignments={allAssignments}
-            search={search}
-            posFilter={posFilter}
             enabledCategories={enabledCategories}
-            onSearchChange={setSearch}
-            onPosFilterChange={setPosFilter}
             onToggleCategory={handleTogglePoolCategory}
             onAssign={handleAssign}
           />

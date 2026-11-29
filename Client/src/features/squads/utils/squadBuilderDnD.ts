@@ -58,7 +58,7 @@ export function setSquadAvatarDragImage(
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    font: '700 12px/1 "Lexend Deca", sans-serif',
+    font: '700 12px/1 "Lexend Deca", "Lexend Deca Fallback", sans-serif',
     letterSpacing: '0.06em',
     boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
     pointerEvents: 'none',

@@ -113,14 +113,31 @@ export function SquadPlayerPickerMenu({
       })
     }
 
+    let placementFrameId: number | null = null
+
+    function scheduleMenuPlacement() {
+      if (placementFrameId != null) {
+        return
+      }
+
+      placementFrameId = window.requestAnimationFrame(() => {
+        placementFrameId = null
+        placeMenu()
+      })
+    }
+
     placeMenu()
 
-    window.addEventListener('resize', placeMenu)
-    window.addEventListener('scroll', placeMenu, true)
+    window.addEventListener('resize', scheduleMenuPlacement)
+    window.addEventListener('scroll', scheduleMenuPlacement, true)
 
     return () => {
-      window.removeEventListener('resize', placeMenu)
-      window.removeEventListener('scroll', placeMenu, true)
+      window.removeEventListener('resize', scheduleMenuPlacement)
+      window.removeEventListener('scroll', scheduleMenuPlacement, true)
+
+      if (placementFrameId != null) {
+        window.cancelAnimationFrame(placementFrameId)
+      }
     }
   }, [openUpward, candidates.length, search])
 

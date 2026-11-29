@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
@@ -30,6 +30,71 @@ export type QuizResultLocationState = {
 
 type QuestionPhase = 'answering' | 'checking' | 'revealed'
 
+type TakeQuizCountdownProps = {
+  phase: QuestionPhase
+  questionId: number
+  secondsPerQuestion: number
+  onExpire: () => void
+  children: (remainingSeconds: number) => ReactNode
+}
+
+function TakeQuizCountdown({
+  phase,
+  questionId,
+  secondsPerQuestion,
+  onExpire,
+  children,
+}: TakeQuizCountdownProps) {
+  const [remainingSeconds, setRemainingSeconds] = useState(secondsPerQuestion)
+  const hasExpiredRef = useRef(false)
+  const onExpireRef = useRef(onExpire)
+  const previousPhaseRef = useRef(phase)
+  const previousQuestionIdRef = useRef(questionId)
+
+  useEffect(() => {
+    onExpireRef.current = onExpire
+  }, [onExpire])
+
+  useEffect(() => {
+    const questionChanged = previousQuestionIdRef.current !== questionId
+    const restarted =
+      previousPhaseRef.current !== 'answering' && phase === 'answering'
+
+    previousPhaseRef.current = phase
+    previousQuestionIdRef.current = questionId
+
+    if (questionChanged || restarted) {
+      hasExpiredRef.current = false
+      setRemainingSeconds(secondsPerQuestion)
+    }
+  }, [phase, questionId, secondsPerQuestion])
+
+  useEffect(() => {
+    if (phase !== 'answering') {
+      return
+    }
+
+    const intervalId = window.setInterval(() => {
+      setRemainingSeconds((current) => Math.max(0, current - 1))
+    }, 1000)
+
+    return () => {
+      window.clearInterval(intervalId)
+    }
+  }, [phase, questionId])
+
+  useEffect(() => {
+    if (phase !== 'answering' || remainingSeconds > 0 || hasExpiredRef.current) {
+      return
+    }
+
+    hasExpiredRef.current = true
+    onExpireRef.current()
+  }, [phase, remainingSeconds])
+
+  return children(remainingSeconds)
+}
+
 export function TakeQuizPage() {
   const { quizId: quizIdParam } = useParams<{ quizId: string }>()
   const quizId = Number(quizIdParam)
@@ -43,7 +108,6 @@ export function TakeQuizPage() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [shuffledOptions, setShuffledOptions] = useState<QuizTakeAnswerDto[]>([])
   const [phase, setPhase] = useState<QuestionPhase>('answering')
-  const [remainingSeconds, setRemainingSeconds] = useState(QUIZ_SECONDS_PER_QUESTION)
   const [feedbackByQuestion, setFeedbackByQuestion] = useState<
     Record<number, TakeQuestionFeedback>
   >({})
@@ -132,30 +196,8 @@ export function TakeQuizPage() {
 
     resolveLockRef.current = false
     setPhase('answering')
-    setRemainingSeconds(QUIZ_SECONDS_PER_QUESTION)
     setShuffledOptions(shuffleInPlace([...question.answers]))
   }, [question?.id])
-
-  useEffect(() => {
-    if (phase !== 'answering' || !question) {
-      return
-    }
-
-    const id = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id)
-          return 0
-        }
-
-        return prev - 1
-      })
-    }, 1000)
-
-    return () => {
-      window.clearInterval(id)
-    }
-  }, [phase, question?.id])
 
   async function resolveAnswer(answerId: number | null) {
     if (!quiz || !question || resolveLockRef.current || finishedRef.current) {
@@ -174,7 +216,6 @@ export function TakeQuizPage() {
 
       if (!result.success || !result.data) {
         resolveLockRef.current = false
-        setRemainingSeconds(QUIZ_SECONDS_PER_QUESTION)
         setPhase('answering')
         return
       }
@@ -200,21 +241,12 @@ export function TakeQuizPage() {
       setPhase('revealed')
     } catch {
       resolveLockRef.current = false
-      setRemainingSeconds(QUIZ_SECONDS_PER_QUESTION)
       setPhase('answering')
     }
   }
 
   const resolveAnswerRef = useRef(resolveAnswer)
   resolveAnswerRef.current = resolveAnswer
-
-  useEffect(() => {
-    if (phase !== 'answering' || remainingSeconds > 0) {
-      return
-    }
-
-    void resolveAnswerRef.current(null)
-  }, [phase, remainingSeconds])
 
   async function submitAndFinish(finalAnswers: Record<number, number>) {
     if (!quiz || finishedRef.current || isSubmitting) {
@@ -337,22 +369,34 @@ export function TakeQuizPage() {
 
         <div className="grid grid-cols-1 items-start gap-space-md lg:grid-cols-12 lg:gap-gutter">
           <div className="lg:col-span-8">
-            <TakeQuizQuestionPanel
-              questionNumber={currentIndex + 1}
-              categoryLabel={quiz.categoryName}
-              points={question.points}
-              prompt={question.text}
-              options={shuffledOptions}
+            <TakeQuizCountdown
+              key={question.id}
               phase={phase}
-              feedback={feedbackByQuestion[question.id] ?? null}
-              remainingSeconds={remainingSeconds}
-              onSelect={(optionId) => {
-                void resolveAnswer(optionId)
+              questionId={question.id}
+              secondsPerQuestion={QUIZ_SECONDS_PER_QUESTION}
+              onExpire={() => {
+                void resolveAnswerRef.current(null)
               }}
-              onNext={goNext}
-              isLast={currentIndex === quiz.questions.length - 1}
-              isSubmitting={isSubmitting}
-            />
+            >
+              {(remainingSeconds) => (
+                <TakeQuizQuestionPanel
+                  questionNumber={currentIndex + 1}
+                  categoryLabel={quiz.categoryName}
+                  points={question.points}
+                  prompt={question.text}
+                  options={shuffledOptions}
+                  phase={phase}
+                  feedback={feedbackByQuestion[question.id] ?? null}
+                  remainingSeconds={remainingSeconds}
+                  onSelect={(optionId) => {
+                    void resolveAnswer(optionId)
+                  }}
+                  onNext={goNext}
+                  isLast={currentIndex === quiz.questions.length - 1}
+                  isSubmitting={isSubmitting}
+                />
+              )}
+            </TakeQuizCountdown>
           </div>
           <div className="lg:col-span-4">
             <TakeQuizSidebar />

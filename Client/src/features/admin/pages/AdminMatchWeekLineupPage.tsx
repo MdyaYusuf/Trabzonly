@@ -16,7 +16,6 @@ import type {
   BenchSlotId,
   BuilderFormationId,
   BuilderPlayer,
-  BuilderPosGroup,
   BuilderSlotId,
 } from '@/features/squads/utils/squadBuilderTypes'
 import { AdminMatchWeekBench } from '../components/AdminMatchWeekBench'
@@ -47,8 +46,6 @@ export function AdminMatchWeekLineupPage() {
     {},
   )
   const [players, setPlayers] = useState<BuilderPlayer[]>([])
-  const [search, setSearch] = useState('')
-  const [posFilter, setPosFilter] = useState<BuilderPosGroup>('ALL')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -555,12 +552,8 @@ export function AdminMatchWeekLineupPage() {
                 <AdminMatchWeekPlayerPool
                   players={players}
                   assignments={allAssignments}
-                  search={search}
-                  posFilter={posFilter}
                   starterFilled={starterFilled}
                   benchFilled={benchFilled}
-                  onSearchChange={setSearch}
-                  onPosFilterChange={setPosFilter}
                   onAssign={handlePoolAssign}
                 />
 

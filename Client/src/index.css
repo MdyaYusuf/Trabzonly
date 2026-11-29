@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Metric-matched local fallback so display=swap does not reflow large type. */
+@font-face {
+  font-family: "Lexend Deca Fallback";
+  src: local("Arial");
+  size-adjust: 110.81%;
+  ascent-override: 90.24%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+}
+
 /* Trabzonly design tokens — sourced from design/TrabzonlyPalette.md */
 @theme {
   /* —— Stitch / Material-style surface system —— */
@@ -73,12 +83,12 @@
   --color-border-subtle: #e5e0dc;
 
   /* —— Typography —— */
-  --font-display: "Lexend Deca", sans-serif;
-  --font-body: "Lexend Deca", sans-serif;
-  --font-headline: "Lexend Deca", sans-serif;
-  --font-kicker: "Lexend Deca", sans-serif;
-  --font-label: "Lexend Deca", sans-serif;
-  --font-stat: "Lexend Deca", sans-serif;
+  --font-display: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
+  --font-body: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
+  --font-headline: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
+  --font-kicker: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
+  --font-label: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
+  --font-stat: "Lexend Deca", "Lexend Deca Fallback", sans-serif;
 
   --text-display-xl: 64px;
   --text-display-xl--line-height: 68px;
