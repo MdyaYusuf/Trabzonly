@@ -97,34 +97,40 @@ export function AdminMatchWeekLineupPage() {
       setIsLoading(true)
       setError(null)
 
-      const [playersResult, matchWeekResult] = await Promise.all([
-        playerService.getAllForAdmin({
-          pageNumber: 1,
-          pageSize: 200,
-          category: PlayerCategory.Current,
-          isActive: true,
-          sort: 'number-asc',
-        }),
-        matchWeekService.getCurrent(),
-      ])
+      try {
+        const [playersResult, matchWeekResult] = await Promise.all([
+          playerService.getAllForAdmin({
+            pageNumber: 1,
+            pageSize: 200,
+            category: PlayerCategory.Current,
+            isActive: true,
+            sort: 'number-asc',
+          }),
+          matchWeekService.getCurrent(),
+        ])
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (playersResult.success && playersResult.data) {
+          setPlayers(playersResult.data.items.map(mapPlayerToBuilderPlayer))
+        } else {
+          setPlayers([])
+        }
+
+        if (matchWeekResult.success && matchWeekResult.data) {
+          applyMatchWeek(matchWeekResult.data)
+        } else if (!matchWeekResult.success) {
+          setError(matchWeekResult.message || 'Maç haftası yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (playersResult.success && playersResult.data) {
-        setPlayers(playersResult.data.items.map(mapPlayerToBuilderPlayer))
-      } else {
-        setPlayers([])
-      }
-
-      if (matchWeekResult.success && matchWeekResult.data) {
-        applyMatchWeek(matchWeekResult.data)
-      } else if (!matchWeekResult.success) {
-        setError(matchWeekResult.message || 'Maç haftası yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -415,16 +421,20 @@ export function AdminMatchWeekLineupPage() {
     setIsSaving(true)
     setError(null)
 
-    const result = await matchWeekService.saveCurrent(buildRequest())
+    try {
+      const result = await matchWeekService.saveCurrent(buildRequest())
 
-    if (result.success && result.data) {
-      applyMatchWeek(result.data)
-      showFeedback(result.message || 'Yeni maç haftası kadrosu yayınlandı.')
-    } else {
-      setError(result.message || 'Kadro yayınlanamadı.')
+      if (result.success && result.data) {
+        applyMatchWeek(result.data)
+        showFeedback(result.message || 'Yeni maç haftası kadrosu yayınlandı.')
+      } else {
+        setError(result.message || 'Kadro yayınlanamadı.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   const isBusy = isLoading || isSaving

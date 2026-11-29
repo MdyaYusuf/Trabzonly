@@ -37,33 +37,39 @@ export function AdminMemberDetailPage() {
         return
       }
 
-      const [detailResult, rolesResult] = await Promise.all([
-        userService.getAdminDetail(memberId),
-        roleService.getAll({ pageNumber: 1, pageSize: 100 }),
-      ])
+      try {
+        const [detailResult, rolesResult] = await Promise.all([
+          userService.getAdminDetail(memberId),
+          roleService.getAll({ pageNumber: 1, pageSize: 100 }),
+        ])
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (rolesResult.success && rolesResult.data) {
+          setRoles(
+            rolesResult.data.items.map((role) => ({
+              id: role.id,
+              name: role.name,
+            })),
+          )
+        } else {
+          setRoles([])
+        }
+
+        if (detailResult.success && detailResult.data) {
+          setDraft(mapUserAdminDetailToFormDraft(detailResult.data))
+        } else {
+          setFormError(detailResult.message || 'Üye yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (rolesResult.success && rolesResult.data) {
-        setRoles(
-          rolesResult.data.items.map((role) => ({
-            id: role.id,
-            name: role.name,
-          })),
-        )
-      } else {
-        setRoles([])
-      }
-
-      if (detailResult.success && detailResult.data) {
-        setDraft(mapUserAdminDetailToFormDraft(detailResult.data))
-      } else {
-        setFormError(detailResult.message || 'Üye yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -102,18 +108,22 @@ export function AdminMemberDetailPage() {
     setIsSaving(true)
     setFormError(null)
 
-    const result = await userService.adminUpdate(
-      draft.id,
-      mapDraftToAdminUpdateRequest(draft),
-    )
+    try {
+      const result = await userService.adminUpdate(
+        draft.id,
+        mapDraftToAdminUpdateRequest(draft),
+      )
 
-    if (result.success) {
-      navigate('/yonetim/uyeler')
-    } else {
-      setFormError(result.message || 'Üye güncellenemedi.')
+      if (result.success) {
+        navigate('/yonetim/uyeler')
+      } else {
+        setFormError(result.message || 'Üye güncellenemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

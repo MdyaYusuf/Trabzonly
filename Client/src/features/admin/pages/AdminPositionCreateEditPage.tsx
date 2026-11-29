@@ -55,19 +55,25 @@ export function AdminPositionCreateEditPage({
         return
       }
 
-      const result = await positionService.getById(id)
+      try {
+        const result = await positionService.getById(id)
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (result.success && result.data) {
+          setDraft(mapPositionResponseToFormDraft(result.data))
+        } else {
+          setFormError(result.message || 'Pozisyon yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (result.success && result.data) {
-        setDraft(mapPositionResponseToFormDraft(result.data))
-      } else {
-        setFormError(result.message || 'Pozisyon yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPosition()
@@ -106,25 +112,29 @@ export function AdminPositionCreateEditPage({
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await positionService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await positionService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/pozisyonlar')
+        if (result.success) {
+          navigate('/yonetim/pozisyonlar')
+        } else {
+          setFormError(result.message || 'Pozisyon kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Pozisyon kaydedilemedi.')
-      }
-    } else {
-      const result = await positionService.update(mapDraftToUpdateRequest(draft))
+        const result = await positionService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/pozisyonlar')
-      } else {
-        setFormError(result.message || 'Pozisyon güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/pozisyonlar')
+        } else {
+          setFormError(result.message || 'Pozisyon güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

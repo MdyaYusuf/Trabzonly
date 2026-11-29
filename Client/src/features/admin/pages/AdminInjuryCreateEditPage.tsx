@@ -41,51 +41,55 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
     let cancelled = false
 
     async function loadLookups() {
-      const [seasonsResult, playersResult] = await Promise.all([
-        seasonService.getAll({ pageNumber: 1, pageSize: 100 }),
-        playerService.getAllForAdmin({ pageNumber: 1, pageSize: 200, sort: 'number-asc' }),
-      ])
+      try {
+        const [seasonsResult, playersResult] = await Promise.all([
+          seasonService.getAll({ pageNumber: 1, pageSize: 100 }),
+          playerService.getAllForAdmin({ pageNumber: 1, pageSize: 200, sort: 'number-asc' }),
+        ])
 
-      if (cancelled) {
-        return
-      }
-
-      if (seasonsResult.success && seasonsResult.data) {
-        setSeasons(
-          seasonsResult.data.items.map((season) => ({
-            id: season.id,
-            name: season.name,
-          })),
-        )
-      } else {
-        setSeasons([])
-      }
-
-      if (playersResult.success && playersResult.data) {
-        const playerItems = playersResult.data.items.map((player) => ({
-          id: player.id,
-          label: formatAdminPlayerOptionLabel(player),
-        }))
-        setPlayers(playerItems)
-
-        if (mode === 'create' && playerItems.length > 0) {
-          setDraft((prev) => {
-            if (prev.playerId > 0) {
-              return prev
-            }
-
-            return {
-              ...prev,
-              playerId: playerItems[0].id,
-            }
-          })
+        if (cancelled) {
+          return
         }
-      } else {
-        setPlayers([])
-      }
 
-      if (mode === 'create') {
-        setIsLoading(false)
+        if (seasonsResult.success && seasonsResult.data) {
+          setSeasons(
+            seasonsResult.data.items.map((season) => ({
+              id: season.id,
+              name: season.name,
+            })),
+          )
+        } else {
+          setSeasons([])
+        }
+
+        if (playersResult.success && playersResult.data) {
+          const playerItems = playersResult.data.items.map((player) => ({
+            id: player.id,
+            label: formatAdminPlayerOptionLabel(player),
+          }))
+          setPlayers(playerItems)
+
+          if (mode === 'create' && playerItems.length > 0) {
+            setDraft((prev) => {
+              if (prev.playerId > 0) {
+                return prev
+              }
+
+              return {
+                ...prev,
+                playerId: playerItems[0].id,
+              }
+            })
+          }
+        } else {
+          setPlayers([])
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled && mode === 'create') {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -115,19 +119,25 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
       setIsLoading(true)
       setFormError(null)
 
-      const result = await injuryService.getById(id)
+      try {
+        const result = await injuryService.getById(id)
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (result.success && result.data) {
+          setDraft(mapInjuryResponseToFormDraft(result.data))
+        } else {
+          setFormError(result.message || 'Sakatlık yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (result.success && result.data) {
-        setDraft(mapInjuryResponseToFormDraft(result.data))
-      } else {
-        setFormError(result.message || 'Sakatlık yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadInjury()
@@ -166,25 +176,29 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await injuryService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await injuryService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/sakatliklar')
+        if (result.success) {
+          navigate('/yonetim/sakatliklar')
+        } else {
+          setFormError(result.message || 'Sakatlık kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Sakatlık kaydedilemedi.')
-      }
-    } else {
-      const result = await injuryService.update(mapDraftToUpdateRequest(draft))
+        const result = await injuryService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/sakatliklar')
-      } else {
-        setFormError(result.message || 'Sakatlık güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/sakatliklar')
+        } else {
+          setFormError(result.message || 'Sakatlık güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

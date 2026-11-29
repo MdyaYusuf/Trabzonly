@@ -38,60 +38,63 @@ export function AdminPollCreateEditPage({ mode: modeProp }: AdminPollCreateEditP
       setIsLoading(true)
       setFormError(null)
 
-      const playersResult = await playerService.getAllForAdmin({
-        pageNumber: 1,
-        pageSize: 200,
-        sort: 'number-asc',
-      })
+      try {
+        const playersResult = await playerService.getAllForAdmin({
+          pageNumber: 1,
+          pageSize: 200,
+          sort: 'number-asc',
+        })
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (playersResult.success && playersResult.data) {
+          setPlayers(
+            playersResult.data.items.map((player) => ({
+              id: player.id,
+              name: formatAdminPlayerOptionLabel(player),
+            })),
+          )
+        } else {
+          setPlayers([])
+        }
+
+        if (mode === 'create') {
+          setDraft(createEmptyAdminPollFormDraft())
+          return
+        }
+
+        if (!pollId) {
+          setFormError('Geçersiz anket kimliği.')
+          return
+        }
+
+        const id = Number(pollId)
+
+        if (!Number.isFinite(id) || id <= 0) {
+          setFormError('Geçersiz anket kimliği.')
+          return
+        }
+
+        const pollResult = await pollService.getAdminById(id)
+
+        if (cancelled) {
+          return
+        }
+
+        if (pollResult.success && pollResult.data) {
+          setDraft(mapPollAdminDetailToFormDraft(pollResult.data))
+        } else {
+          setFormError(pollResult.message || 'Anket yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (playersResult.success && playersResult.data) {
-        setPlayers(
-          playersResult.data.items.map((player) => ({
-            id: player.id,
-            name: formatAdminPlayerOptionLabel(player),
-          })),
-        )
-      } else {
-        setPlayers([])
-      }
-
-      if (mode === 'create') {
-        setDraft(createEmptyAdminPollFormDraft())
-        setIsLoading(false)
-        return
-      }
-
-      if (!pollId) {
-        setFormError('Geçersiz anket kimliği.')
-        setIsLoading(false)
-        return
-      }
-
-      const id = Number(pollId)
-
-      if (!Number.isFinite(id) || id <= 0) {
-        setFormError('Geçersiz anket kimliği.')
-        setIsLoading(false)
-        return
-      }
-
-      const pollResult = await pollService.getAdminById(id)
-
-      if (cancelled) {
-        return
-      }
-
-      if (pollResult.success && pollResult.data) {
-        setDraft(mapPollAdminDetailToFormDraft(pollResult.data))
-      } else {
-        setFormError(pollResult.message || 'Anket yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -137,25 +140,29 @@ export function AdminPollCreateEditPage({ mode: modeProp }: AdminPollCreateEditP
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await pollService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await pollService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/anketler')
+        if (result.success) {
+          navigate('/yonetim/anketler')
+        } else {
+          setFormError(result.message || 'Anket kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Anket kaydedilemedi.')
-      }
-    } else {
-      const result = await pollService.update(mapDraftToUpdateRequest(draft))
+        const result = await pollService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/anketler')
-      } else {
-        setFormError(result.message || 'Anket güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/anketler')
+        } else {
+          setFormError(result.message || 'Anket güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDeactivate() {

@@ -103,29 +103,35 @@ export function AdminPlayerCreateEditPage({
       setIsLoading(true)
       setFormError(null)
 
-      const result = await playerService.getById(id)
+      try {
+        const result = await playerService.getById(id)
 
-      if (cancelled) {
-        return
-      }
-
-      if (result.success && result.data) {
-        if (result.data.category !== category) {
-          navigate(getAdminPlayerEditPath(result.data.category, result.data.id), {
-            replace: true,
-          })
+        if (cancelled) {
           return
         }
 
-        setDraft({
-          ...mapPlayerResponseToFormDraft(result.data),
-          category,
-        })
-      } else {
-        setFormError(result.message || 'Oyuncu yüklenemedi.')
-      }
+        if (result.success && result.data) {
+          if (result.data.category !== category) {
+            navigate(getAdminPlayerEditPath(result.data.category, result.data.id), {
+              replace: true,
+            })
+            return
+          }
 
-      setIsLoading(false)
+          setDraft({
+            ...mapPlayerResponseToFormDraft(result.data),
+            category,
+          })
+        } else {
+          setFormError(result.message || 'Oyuncu yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      }
     }
 
     void loadPlayer()
@@ -169,25 +175,29 @@ export function AdminPlayerCreateEditPage({
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await playerService.add(mapDraftToCreateRequest(draftWithCategory))
+    try {
+      if (mode === 'create') {
+        const result = await playerService.add(mapDraftToCreateRequest(draftWithCategory))
 
-      if (result.success) {
-        navigate(module.listPath)
+        if (result.success) {
+          navigate(module.listPath)
+        } else {
+          setFormError(result.message || 'Oyuncu kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Oyuncu kaydedilemedi.')
-      }
-    } else {
-      const result = await playerService.update(mapDraftToUpdateRequest(draftWithCategory))
+        const result = await playerService.update(mapDraftToUpdateRequest(draftWithCategory))
 
-      if (result.success) {
-        navigate(module.listPath)
-      } else {
-        setFormError(result.message || 'Oyuncu güncellenemedi.')
+        if (result.success) {
+          navigate(module.listPath)
+        } else {
+          setFormError(result.message || 'Oyuncu güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

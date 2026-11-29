@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { CommentAuthorAvatar } from '@/features/comments/components/CommentAuthorAvatar'
@@ -86,6 +86,10 @@ export function PostCommentsSection({
   const [nextCursorDate, setNextCursorDate] = useState<string | undefined>()
   const [nextCursorId, setNextCursorId] = useState<string | undefined>()
   const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [reactingCommentIds, setReactingCommentIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
+  const loadGenerationRef = useRef(0)
 
   const commentPlaceholder = useMemo(
     () =>
@@ -95,6 +99,7 @@ export function PostCommentsSection({
 
   async function loadComments(options?: { append?: boolean }) {
     const append = options?.append === true
+    const generation = ++loadGenerationRef.current
 
     if (append) {
       setIsLoadingMore(true)
@@ -102,68 +107,96 @@ export function PostCommentsSection({
       setIsLoading(true)
     }
 
-    const result = await commentService.getRecent({
-      count: PAGE_COUNT,
-      postId,
-      lastDate: append ? nextCursorDate : undefined,
-      lastId: append ? nextCursorId : undefined,
-      sort: commentSort,
-    })
+    try {
+      const result = await commentService.getRecent({
+        count: PAGE_COUNT,
+        postId,
+        lastDate: append ? nextCursorDate : undefined,
+        lastId: append ? nextCursorId : undefined,
+        sort: commentSort,
+      })
 
-    if (!result.success || !result.data) {
+      if (generation !== loadGenerationRef.current) {
+        return
+      }
+
+      if (!result.success || !result.data) {
+        if (!append) {
+          setComments([])
+          setHasNextPage(false)
+        }
+
+        return
+      }
+
+      const items = result.data.items
+
+      setComments((current) => (append ? [...current, ...items] : items))
+      setHasNextPage(result.data.hasNextPage)
+      setNextCursorDate(result.data.nextCursorDate ?? undefined)
+      setNextCursorId(result.data.nextCursorId ?? undefined)
+    } catch {
+      if (generation !== loadGenerationRef.current) {
+        return
+      }
+
       if (!append) {
         setComments([])
         setHasNextPage(false)
       }
-
-      setIsLoading(false)
-      setIsLoadingMore(false)
-      return
+    } finally {
+      if (generation === loadGenerationRef.current) {
+        setIsLoading(false)
+        setIsLoadingMore(false)
+      }
     }
-
-    const items = result.data.items
-
-    setComments((current) => (append ? [...current, ...items] : items))
-    setHasNextPage(result.data.hasNextPage)
-    setNextCursorDate(result.data.nextCursorDate ?? undefined)
-    setNextCursorId(result.data.nextCursorId ?? undefined)
-    setIsLoading(false)
-    setIsLoadingMore(false)
   }
 
   useEffect(() => {
     let cancelled = false
+    const generation = ++loadGenerationRef.current
 
     async function run() {
       setIsLoading(true)
 
-      await authService.ensureViewerSession()
+      try {
+        await authService.ensureViewerSession()
 
-      if (cancelled) {
-        return
-      }
+        if (cancelled || generation !== loadGenerationRef.current) {
+          return
+        }
 
-      const result = await commentService.getRecent({
-        count: PAGE_COUNT,
-        postId,
-        sort: commentSort,
-      })
+        const result = await commentService.getRecent({
+          count: PAGE_COUNT,
+          postId,
+          sort: commentSort,
+        })
 
-      if (cancelled) {
-        return
-      }
+        if (cancelled || generation !== loadGenerationRef.current) {
+          return
+        }
 
-      if (result.success && result.data) {
-        setComments(result.data.items)
-        setHasNextPage(result.data.hasNextPage)
-        setNextCursorDate(result.data.nextCursorDate ?? undefined)
-        setNextCursorId(result.data.nextCursorId ?? undefined)
-      } else {
+        if (result.success && result.data) {
+          setComments(result.data.items)
+          setHasNextPage(result.data.hasNextPage)
+          setNextCursorDate(result.data.nextCursorDate ?? undefined)
+          setNextCursorId(result.data.nextCursorId ?? undefined)
+        } else {
+          setComments([])
+          setHasNextPage(false)
+        }
+      } catch {
+        if (cancelled || generation !== loadGenerationRef.current) {
+          return
+        }
+
         setComments([])
         setHasNextPage(false)
+      } finally {
+        if (!cancelled && generation === loadGenerationRef.current) {
+          setIsLoading(false)
+        }
       }
-
-      setIsLoading(false)
     }
 
     void run()
@@ -196,20 +229,24 @@ export function PostCommentsSection({
 
     setIsSubmitting(true)
 
-    const result = await commentService.add({
-      content,
-      postId,
-    })
+    try {
+      const result = await commentService.add({
+        content,
+        postId,
+      })
 
-    setIsSubmitting(false)
+      if (!result.success) {
+        return
+      }
 
-    if (!result.success) {
-      return
+      setCommentDraft('')
+      onCommentCountChange(commentCount + 1)
+      await loadComments()
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSubmitting(false)
     }
-
-    setCommentDraft('')
-    onCommentCountChange(commentCount + 1)
-    await loadComments()
   }
 
   async function handleReplySubmit(event: FormEvent<HTMLFormElement>, parentCommentId: string) {
@@ -223,26 +260,30 @@ export function PostCommentsSection({
 
     setIsSubmitting(true)
 
-    const result = await commentService.add({
-      content,
-      postId,
-      parentCommentId,
-    })
+    try {
+      const result = await commentService.add({
+        content,
+        postId,
+        parentCommentId,
+      })
 
-    setIsSubmitting(false)
+      if (!result.success) {
+        return
+      }
 
-    if (!result.success) {
-      return
+      setReplyDraft('')
+      setReplyingToId(null)
+      onCommentCountChange(commentCount + 1)
+      await loadComments()
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSubmitting(false)
     }
-
-    setReplyDraft('')
-    setReplyingToId(null)
-    onCommentCountChange(commentCount + 1)
-    await loadComments()
   }
 
   async function handleReact(commentId: string, type: CommentReactionType) {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || reactingCommentIds.has(commentId)) {
       return
     }
 
@@ -253,26 +294,42 @@ export function PostCommentsSection({
       return
     }
 
-    const result =
-      type === CommentReaction.Like
-        ? await commentService.like(commentId)
-        : await commentService.dislike(commentId)
+    setReactingCommentIds((current) => {
+      const next = new Set(current)
+      next.add(commentId)
+      return next
+    })
 
-    if (!result.success || !result.data) {
-      return
+    try {
+      const result =
+        type === CommentReaction.Like
+          ? await commentService.like(commentId)
+          : await commentService.dislike(commentId)
+
+      if (!result.success || !result.data) {
+        return
+      }
+
+      const reaction = result.data
+
+      setComments((current) =>
+        current.map((comment) => {
+          if (comment.id !== commentId) {
+            return comment
+          }
+
+          return applyReactionToComment(comment, reaction)
+        }),
+      )
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setReactingCommentIds((current) => {
+        const next = new Set(current)
+        next.delete(commentId)
+        return next
+      })
     }
-
-    const reaction = result.data
-
-    setComments((current) =>
-      current.map((comment) => {
-        if (comment.id !== commentId) {
-          return comment
-        }
-
-        return applyReactionToComment(comment, reaction)
-      }),
-    )
   }
 
   const displayUsername = user?.username ?? 'Misafir'
@@ -411,7 +468,7 @@ export function PostCommentsSection({
                     likeCount={comment.likeCount}
                     dislikeCount={comment.dislikeCount}
                     currentReaction={comment.currentUserReaction}
-                    disabled={!isAuthenticated}
+                    disabled={!isAuthenticated || reactingCommentIds.has(comment.id)}
                     onLike={() => {
                       void handleReact(comment.id, CommentReaction.Like)
                     }}
@@ -509,7 +566,7 @@ export function PostCommentsSection({
                         likeCount={reply.likeCount}
                         dislikeCount={reply.dislikeCount}
                         currentReaction={reply.currentUserReaction}
-                        disabled={!isAuthenticated}
+                        disabled={!isAuthenticated || reactingCommentIds.has(reply.id)}
                         onLike={() => {
                           void handleReact(reply.id, CommentReaction.Like)
                         }}

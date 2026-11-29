@@ -165,38 +165,44 @@ export function TakeQuizPage() {
     resolveLockRef.current = true
     setPhase('checking')
 
-    const result = await quizService.checkAnswer({
-      quizId: quiz.id,
-      questionId: question.id,
-      answerId,
-    })
+    try {
+      const result = await quizService.checkAnswer({
+        quizId: quiz.id,
+        questionId: question.id,
+        answerId,
+      })
 
-    if (!result.success || !result.data) {
+      if (!result.success || !result.data) {
+        resolveLockRef.current = false
+        setRemainingSeconds(QUIZ_SECONDS_PER_QUESTION)
+        setPhase('answering')
+        return
+      }
+
+      if (answerId != null) {
+        setSelectedAnswers((prev) => ({
+          ...prev,
+          [question.id]: answerId,
+        }))
+      }
+
+      const feedback: TakeQuestionFeedback = {
+        isCorrect: result.data.isCorrect,
+        correctAnswerId: result.data.correctAnswerId,
+        explanation: result.data.explanation,
+        selectedAnswerId: answerId,
+      }
+
+      setFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: feedback,
+      }))
+      setPhase('revealed')
+    } catch {
       resolveLockRef.current = false
       setRemainingSeconds(QUIZ_SECONDS_PER_QUESTION)
       setPhase('answering')
-      return
     }
-
-    if (answerId != null) {
-      setSelectedAnswers((prev) => ({
-        ...prev,
-        [question.id]: answerId,
-      }))
-    }
-
-    const feedback: TakeQuestionFeedback = {
-      isCorrect: result.data.isCorrect,
-      correctAnswerId: result.data.correctAnswerId,
-      explanation: result.data.explanation,
-      selectedAnswerId: answerId,
-    }
-
-    setFeedbackByQuestion((prev) => ({
-      ...prev,
-      [question.id]: feedback,
-    }))
-    setPhase('revealed')
   }
 
   const resolveAnswerRef = useRef(resolveAnswer)
@@ -228,31 +234,36 @@ export function TakeQuizPage() {
       answerId,
     }))
 
-    const result = await quizService.submit({
-      quizId: quiz.id,
-      completionTime: secondsToTimeSpanString(elapsedSeconds),
-      answers,
-    })
+    try {
+      const result = await quizService.submit({
+        quizId: quiz.id,
+        completionTime: secondsToTimeSpanString(elapsedSeconds),
+        answers,
+      })
 
-    if (!result.success || !result.data) {
+      if (!result.success || !result.data) {
+        finishedRef.current = false
+        return
+      }
+
+      const correctCount = Object.values(feedbackByQuestionRef.current).filter(
+        (item) => item.isCorrect,
+      ).length
+
+      navigate(`/quizler/${quiz.id}/sonuc`, {
+        replace: true,
+        state: {
+          result: result.data,
+          quizTitle: quiz.title,
+          correctCount,
+          totalCount: quiz.questions.length,
+        } satisfies QuizResultLocationState,
+      })
+    } catch {
       finishedRef.current = false
+    } finally {
       setIsSubmitting(false)
-      return
     }
-
-    const correctCount = Object.values(feedbackByQuestionRef.current).filter(
-      (item) => item.isCorrect,
-    ).length
-
-    navigate(`/quizler/${quiz.id}/sonuc`, {
-      replace: true,
-      state: {
-        result: result.data,
-        quizTitle: quiz.title,
-        correctCount,
-        totalCount: quiz.questions.length,
-      } satisfies QuizResultLocationState,
-    })
   }
 
   function goNext() {

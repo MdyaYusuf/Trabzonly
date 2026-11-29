@@ -39,25 +39,31 @@ export function AdminMatchWeekFixturesPage() {
       setIsLoadingSeason(true)
       setError(null)
 
-      const result = await seasonService.getActive()
+      try {
+        const result = await seasonService.getActive()
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (!result.success || !result.data) {
+          setSeasonId(null)
+          setError(result.message || 'Aktif sezon bulunamadı.')
+          return
+        }
+
+        setSeasonId(result.data.id)
+        setSeasonName(result.data.name)
+        setDisplayedWeek(result.data.displayedFixtureWeek)
+        setDisplayedWeekDraft(String(result.data.displayedFixtureWeek))
+        setWeekNumber(result.data.displayedFixtureWeek)
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoadingSeason(false)
+        }
       }
-
-      if (!result.success || !result.data) {
-        setSeasonId(null)
-        setError(result.message || 'Aktif sezon bulunamadı.')
-        setIsLoadingSeason(false)
-        return
-      }
-
-      setSeasonId(result.data.id)
-      setSeasonName(result.data.name)
-      setDisplayedWeek(result.data.displayedFixtureWeek)
-      setDisplayedWeekDraft(String(result.data.displayedFixtureWeek))
-      setWeekNumber(result.data.displayedFixtureWeek)
-      setIsLoadingSeason(false)
     }
 
     void loadSeason()
@@ -78,21 +84,27 @@ export function AdminMatchWeekFixturesPage() {
       setIsLoadingWeek(true)
       setError(null)
 
-      const result = await matchWeekService.getWeekFixtures(weekNumber, seasonId ?? undefined)
+      try {
+        const result = await matchWeekService.getWeekFixtures(weekNumber, seasonId ?? undefined)
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (!result.success || !result.data) {
+          setRows([])
+          setError(result.message || 'Hafta fikstürü yüklenemedi.')
+          return
+        }
+
+        setRows(result.data.fixtures.map(mapFixtureToDraftRow))
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoadingWeek(false)
+        }
       }
-
-      if (!result.success || !result.data) {
-        setRows([])
-        setError(result.message || 'Hafta fikstürü yüklenemedi.')
-        setIsLoadingWeek(false)
-        return
-      }
-
-      setRows(result.data.fixtures.map(mapFixtureToDraftRow))
-      setIsLoadingWeek(false)
     }
 
     void loadWeek()
@@ -144,19 +156,23 @@ export function AdminMatchWeekFixturesPage() {
     setIsSavingWeek(true)
     setError(null)
 
-    const result = await matchWeekService.updateWeekFixtures({
-      seasonId,
-      weekNumber,
-      fixtures: mapDraftRowsToUpdateItems(rows),
-    })
+    try {
+      const result = await matchWeekService.updateWeekFixtures({
+        seasonId,
+        weekNumber,
+        fixtures: mapDraftRowsToUpdateItems(rows),
+      })
 
-    if (result.success && result.data) {
-      setRows(result.data.fixtures.map(mapFixtureToDraftRow))
-    } else {
-      setError(result.message || 'Hafta fikstürü kaydedilemedi.')
+      if (result.success && result.data) {
+        setRows(result.data.fixtures.map(mapFixtureToDraftRow))
+      } else {
+        setError(result.message || 'Hafta fikstürü kaydedilemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSavingWeek(false)
     }
-
-    setIsSavingWeek(false)
   }
 
   async function handleSaveDisplayedWeek() {
@@ -174,19 +190,23 @@ export function AdminMatchWeekFixturesPage() {
     setIsSavingDisplayedWeek(true)
     setError(null)
 
-    const result = await seasonService.updateDisplayedFixtureWeek({
-      seasonId,
-      displayedFixtureWeek: parsed,
-    })
+    try {
+      const result = await seasonService.updateDisplayedFixtureWeek({
+        seasonId,
+        displayedFixtureWeek: parsed,
+      })
 
-    if (result.success && result.data) {
-      setDisplayedWeek(result.data.displayedFixtureWeek)
-      setDisplayedWeekDraft(String(result.data.displayedFixtureWeek))
-    } else {
-      setError(result.message || 'Gösterilen hafta kaydedilemedi.')
+      if (result.success && result.data) {
+        setDisplayedWeek(result.data.displayedFixtureWeek)
+        setDisplayedWeekDraft(String(result.data.displayedFixtureWeek))
+      } else {
+        setError(result.message || 'Gösterilen hafta kaydedilemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSavingDisplayedWeek(false)
     }
-
-    setIsSavingDisplayedWeek(false)
   }
 
   async function handleRebuildStandings() {
@@ -197,13 +217,17 @@ export function AdminMatchWeekFixturesPage() {
     setIsRebuilding(true)
     setError(null)
 
-    const result = await matchWeekService.rebuildStandings(seasonId)
+    try {
+      const result = await matchWeekService.rebuildStandings(seasonId)
 
-    if (!result.success) {
-      setError(result.message || 'Puan durumu yenilenemedi.')
+      if (!result.success) {
+        setError(result.message || 'Puan durumu yenilenemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsRebuilding(false)
     }
-
-    setIsRebuilding(false)
   }
 
   const isBusy = isLoadingSeason || isLoadingWeek || isSavingWeek || isSavingDisplayedWeek || isRebuilding

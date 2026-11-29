@@ -57,28 +57,34 @@ export function AdminRoleCreateEditPage({
         return
       }
 
-      const [roleResult, listResult] = await Promise.all([
-        roleService.getById(id),
-        roleService.getAllForAdmin({ sort: 'name-asc' }),
-      ])
+      try {
+        const [roleResult, listResult] = await Promise.all([
+          roleService.getById(id),
+          roleService.getAllForAdmin({ sort: 'name-asc' }),
+        ])
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (roleResult.success && roleResult.data) {
+          const match = listResult.success
+            ? listResult.data?.find((item) => item.id === id)
+            : undefined
+
+          setDraft(
+            mapRoleResponseToFormDraft(roleResult.data, match?.memberCount ?? 0),
+          )
+        } else {
+          setFormError(roleResult.message || 'Rol yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (roleResult.success && roleResult.data) {
-        const match = listResult.success
-          ? listResult.data?.find((item) => item.id === id)
-          : undefined
-
-        setDraft(
-          mapRoleResponseToFormDraft(roleResult.data, match?.memberCount ?? 0),
-        )
-      } else {
-        setFormError(roleResult.message || 'Rol yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -117,25 +123,29 @@ export function AdminRoleCreateEditPage({
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await roleService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await roleService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/roller')
+        if (result.success) {
+          navigate('/yonetim/roller')
+        } else {
+          setFormError(result.message || 'Rol kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Rol kaydedilemedi.')
-      }
-    } else {
-      const result = await roleService.update(mapDraftToUpdateRequest(draft))
+        const result = await roleService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/roller')
-      } else {
-        setFormError(result.message || 'Rol güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/roller')
+        } else {
+          setFormError(result.message || 'Rol güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

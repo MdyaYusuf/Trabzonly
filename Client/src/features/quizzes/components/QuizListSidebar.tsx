@@ -127,7 +127,7 @@ export function QuizListSidebar() {
 
               return (
                 <Link
-                  key={`${entry.rank}-${entry.username}`}
+                  key={entry.username}
                   to={publicProfilePath(entry.username)}
                   className="flex cursor-pointer items-center gap-space-sm bg-surface-container p-space-xs transition-colors hover:bg-surface-container-high"
                 >

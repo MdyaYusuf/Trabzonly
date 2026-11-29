@@ -217,22 +217,26 @@ export function PlayerDetailRatingBar({
     setIsSaving(true)
     setSaved(false)
 
-    const result = await playerService.rate(playerId, {
-      score: apiScore,
-    })
+    try {
+      const result = await playerService.rate(playerId, {
+        score: apiScore,
+      })
 
-    setIsSaving(false)
+      if (!result.success || !result.data) {
+        setSelectedScore(toRatingScore(currentUserScore))
+        return
+      }
 
-    if (!result.success || !result.data) {
+      onRated?.(result.data.averageRating, result.data.ratingCount, result.data.score)
+      setSaved(true)
+      window.setTimeout(() => {
+        setSaved(false)
+      }, 2000)
+    } catch {
       setSelectedScore(toRatingScore(currentUserScore))
-      return
+    } finally {
+      setIsSaving(false)
     }
-
-    onRated?.(result.data.averageRating, result.data.ratingCount, result.data.score)
-    setSaved(true)
-    window.setTimeout(() => {
-      setSaved(false)
-    }, 2000)
   }
 
   const displayYourScore = selectedScore ?? '—'

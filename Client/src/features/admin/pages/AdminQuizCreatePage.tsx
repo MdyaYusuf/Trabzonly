@@ -178,14 +178,18 @@ export function AdminQuizCreatePage() {
     setFormError(null)
     setIsSaving(true)
 
-    const result = await quizService.add(mapCreateDraftToRequest(draft))
+    try {
+      const result = await quizService.add(mapCreateDraftToRequest(draft))
 
-    setIsSaving(false)
-
-    if (result.success) {
-      navigate('/yonetim/quizler')
-    } else {
-      setFormError(result.message || 'Quiz kaydedilemedi.')
+      if (result.success) {
+        navigate('/yonetim/quizler')
+      } else {
+        setFormError(result.message || 'Quiz kaydedilemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
   }
 

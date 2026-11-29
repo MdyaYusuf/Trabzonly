@@ -47,29 +47,39 @@ export function AdminQuizEditPage() {
         return
       }
 
-      const [quizResult, categoryResult] = await Promise.all([
-        quizService.getById(parsedId),
-        quizCategoryService.getAllForAdmin(),
-      ])
+      try {
+        const [quizResult, categoryResult] = await Promise.all([
+          quizService.getById(parsedId),
+          quizCategoryService.getAllForAdmin(),
+        ])
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (categoryResult.success && categoryResult.data) {
+          setCategories(categoryResult.data)
+        } else {
+          setCategories([])
+        }
+
+        if (quizResult.success && quizResult.data) {
+          setDraft(mapQuizResponseToEditDraft(quizResult.data))
+        } else {
+          setDraft(null)
+          setLoadError(true)
+        }
+      } catch {
+        if (!cancelled) {
+          setDraft(null)
+          setLoadError(true)
+        }
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (categoryResult.success && categoryResult.data) {
-        setCategories(categoryResult.data)
-      } else {
-        setCategories([])
-      }
-
-      if (quizResult.success && quizResult.data) {
-        setDraft(mapQuizResponseToEditDraft(quizResult.data))
-      } else {
-        setDraft(null)
-        setLoadError(true)
-      }
-
-      setIsLoading(false)
     }
 
     void loadQuiz()
@@ -231,14 +241,18 @@ export function AdminQuizEditPage() {
     setFormError(null)
     setIsSaving(true)
 
-    const result = await quizService.update(mapEditDraftToRequest(draft))
+    try {
+      const result = await quizService.update(mapEditDraftToRequest(draft))
 
-    setIsSaving(false)
-
-    if (result.success) {
-      navigate('/yonetim/quizler')
-    } else {
-      setFormError(result.message || 'Quiz güncellenemedi.')
+      if (result.success) {
+        navigate('/yonetim/quizler')
+      } else {
+        setFormError(result.message || 'Quiz güncellenemedi.')
+      }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
   }
 

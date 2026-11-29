@@ -291,17 +291,21 @@ export function MatchWeekPlayerRateControl({
     setSelectedScore(score)
     setIsSaving(true)
 
-    const result = await matchWeekService.ratePlayer(playerId, { score: apiScore })
+    try {
+      const result = await matchWeekService.ratePlayer(playerId, { score: apiScore })
 
-    setIsSaving(false)
+      if (!result.success || !result.data) {
+        setSelectedScore(toRatingScore(currentUserScore))
+        return
+      }
 
-    if (!result.success || !result.data) {
+      setIsOpen(false)
+      onRated?.(result.data.averageRating, result.data.ratingCount, result.data.score)
+    } catch {
       setSelectedScore(toRatingScore(currentUserScore))
-      return
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsOpen(false)
-    onRated?.(result.data.averageRating, result.data.ratingCount, result.data.score)
   }
 
   const hasAverage = ratingCount > 0

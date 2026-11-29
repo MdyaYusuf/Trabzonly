@@ -37,66 +37,69 @@ export function AdminSeasonCreateEditPage({ mode: modeProp }: AdminSeasonCreateE
       setIsLoading(true)
       setFormError(null)
 
-      if (mode === 'create') {
-        const summaryResult = await seasonService.getAdminSummary()
+      try {
+        if (mode === 'create') {
+          const summaryResult = await seasonService.getAdminSummary()
+
+          if (cancelled) {
+            return
+          }
+
+          const totalCount =
+            summaryResult.success && summaryResult.data ? summaryResult.data.totalCount : 0
+          const summaryActiveCount =
+            summaryResult.success && summaryResult.data ? summaryResult.data.activeCount : 0
+
+          setIsFirstSeason(totalCount === 0)
+          setActiveCount(summaryActiveCount)
+
+          if (totalCount === 0) {
+            setDraft((prev) => ({
+              ...prev,
+              isActive: true,
+            }))
+          }
+
+          return
+        }
+
+        if (!seasonId) {
+          setFormError('Geçersiz sezon kimliği.')
+          return
+        }
+
+        const id = Number(seasonId)
+
+        if (!Number.isFinite(id) || id <= 0) {
+          setFormError('Geçersiz sezon kimliği.')
+          return
+        }
+
+        const [seasonResult, summaryResult] = await Promise.all([
+          seasonService.getById(id),
+          seasonService.getAdminSummary(),
+        ])
 
         if (cancelled) {
           return
         }
 
-        const totalCount =
-          summaryResult.success && summaryResult.data ? summaryResult.data.totalCount : 0
-        const summaryActiveCount =
-          summaryResult.success && summaryResult.data ? summaryResult.data.activeCount : 0
-
-        setIsFirstSeason(totalCount === 0)
-        setActiveCount(summaryActiveCount)
-
-        if (totalCount === 0) {
-          setDraft((prev) => ({
-            ...prev,
-            isActive: true,
-          }))
+        if (summaryResult.success && summaryResult.data) {
+          setActiveCount(summaryResult.data.activeCount)
         }
 
-        setIsLoading(false)
-        return
+        if (seasonResult.success && seasonResult.data) {
+          setDraft(mapSeasonResponseToFormDraft(seasonResult.data))
+        } else {
+          setFormError(seasonResult.message || 'Sezon yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (!seasonId) {
-        setFormError('Geçersiz sezon kimliği.')
-        setIsLoading(false)
-        return
-      }
-
-      const id = Number(seasonId)
-
-      if (!Number.isFinite(id) || id <= 0) {
-        setFormError('Geçersiz sezon kimliği.')
-        setIsLoading(false)
-        return
-      }
-
-      const [seasonResult, summaryResult] = await Promise.all([
-        seasonService.getById(id),
-        seasonService.getAdminSummary(),
-      ])
-
-      if (cancelled) {
-        return
-      }
-
-      if (summaryResult.success && summaryResult.data) {
-        setActiveCount(summaryResult.data.activeCount)
-      }
-
-      if (seasonResult.success && seasonResult.data) {
-        setDraft(mapSeasonResponseToFormDraft(seasonResult.data))
-      } else {
-        setFormError(seasonResult.message || 'Sezon yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -135,25 +138,29 @@ export function AdminSeasonCreateEditPage({ mode: modeProp }: AdminSeasonCreateE
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await seasonService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await seasonService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/sezonlar')
+        if (result.success) {
+          navigate('/yonetim/sezonlar')
+        } else {
+          setFormError(result.message || 'Sezon kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Sezon kaydedilemedi.')
-      }
-    } else {
-      const result = await seasonService.update(mapDraftToUpdateRequest(draft))
+        const result = await seasonService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/sezonlar')
-      } else {
-        setFormError(result.message || 'Sezon güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/sezonlar')
+        } else {
+          setFormError(result.message || 'Sezon güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

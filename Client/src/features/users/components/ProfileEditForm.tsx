@@ -40,20 +40,26 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
     async function loadProfile() {
       setIsLoading(true)
 
-      const result = await userService.getMe()
+      try {
+        const result = await userService.getMe()
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (result.success && result.data) {
+          setUsername(result.data.username)
+          setBio(result.data.bio ?? '')
+          setDisplayTag(result.data.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
+          dispatch(setCredentials(result.data))
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (result.success && result.data) {
-        setUsername(result.data.username)
-        setBio(result.data.bio ?? '')
-        setDisplayTag(result.data.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
-        dispatch(setCredentials(result.data))
-      }
-
-      setIsLoading(false)
     }
 
     void loadProfile()
@@ -78,29 +84,33 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
 
     setIsSaving(true)
 
-    const result = await userService.updateProfile({
-      bio: bio.trim().length > 0 ? bio.trim() : null,
-      displayTag: displayTag.trim() || DEFAULT_USER_DISPLAY_TAG,
-      imageFile,
-    })
+    try {
+      const result = await userService.updateProfile({
+        bio: bio.trim().length > 0 ? bio.trim() : null,
+        displayTag: displayTag.trim() || DEFAULT_USER_DISPLAY_TAG,
+        imageFile,
+      })
 
-    if (!result.success) {
+      if (!result.success) {
+        return
+      }
+
+      const me = await userService.getMe()
+
+      if (me.success && me.data) {
+        dispatch(setCredentials(me.data))
+        setUsername(me.data.username)
+        setBio(me.data.bio ?? '')
+        setDisplayTag(me.data.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
+      }
+
+      setImageFile(null)
+      onSaved()
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
       setIsSaving(false)
-      return
     }
-
-    const me = await userService.getMe()
-
-    if (me.success && me.data) {
-      dispatch(setCredentials(me.data))
-      setUsername(me.data.username)
-      setBio(me.data.bio ?? '')
-      setDisplayTag(me.data.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
-    }
-
-    setImageFile(null)
-    setIsSaving(false)
-    onSaved()
   }
 
   const initials = initialsFromUsername(username || authUser?.username || '')

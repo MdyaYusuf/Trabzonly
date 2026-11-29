@@ -43,63 +43,67 @@ export function AdminStatisticCreateEditPage({
     let cancelled = false
 
     async function loadLookups() {
-      const [seasonsResult, playersResult] = await Promise.all([
-        seasonService.getAll({ pageNumber: 1, pageSize: 100 }),
-        playerService.getAllForAdmin({ pageNumber: 1, pageSize: 200, sort: 'number-asc' }),
-      ])
+      try {
+        const [seasonsResult, playersResult] = await Promise.all([
+          seasonService.getAll({ pageNumber: 1, pageSize: 100 }),
+          playerService.getAllForAdmin({ pageNumber: 1, pageSize: 200, sort: 'number-asc' }),
+        ])
 
-      if (cancelled) {
-        return
-      }
-
-      if (seasonsResult.success && seasonsResult.data) {
-        const seasonItems = seasonsResult.data.items.map((season) => ({
-          id: season.id,
-          name: season.name,
-        }))
-        setSeasons(seasonItems)
-
-        if (mode === 'create' && seasonItems.length > 0) {
-          setDraft((prev) => {
-            if (prev.seasonId > 0) {
-              return prev
-            }
-
-            return {
-              ...prev,
-              seasonId: seasonItems[0].id,
-            }
-          })
+        if (cancelled) {
+          return
         }
-      } else {
-        setSeasons([])
-      }
 
-      if (playersResult.success && playersResult.data) {
-        const playerItems = playersResult.data.items.map((player) => ({
-          id: player.id,
-          label: formatAdminPlayerOptionLabel(player),
-        }))
-        setPlayers(playerItems)
+        if (seasonsResult.success && seasonsResult.data) {
+          const seasonItems = seasonsResult.data.items.map((season) => ({
+            id: season.id,
+            name: season.name,
+          }))
+          setSeasons(seasonItems)
 
-        if (mode === 'create' && playerItems.length > 0) {
-          setDraft((prev) => {
-            if (prev.playerId > 0) {
-              return prev
-            }
+          if (mode === 'create' && seasonItems.length > 0) {
+            setDraft((prev) => {
+              if (prev.seasonId > 0) {
+                return prev
+              }
 
-            return {
-              ...prev,
-              playerId: playerItems[0].id,
-            }
-          })
+              return {
+                ...prev,
+                seasonId: seasonItems[0].id,
+              }
+            })
+          }
+        } else {
+          setSeasons([])
         }
-      } else {
-        setPlayers([])
-      }
 
-      if (mode === 'create') {
-        setIsLoading(false)
+        if (playersResult.success && playersResult.data) {
+          const playerItems = playersResult.data.items.map((player) => ({
+            id: player.id,
+            label: formatAdminPlayerOptionLabel(player),
+          }))
+          setPlayers(playerItems)
+
+          if (mode === 'create' && playerItems.length > 0) {
+            setDraft((prev) => {
+              if (prev.playerId > 0) {
+                return prev
+              }
+
+              return {
+                ...prev,
+                playerId: playerItems[0].id,
+              }
+            })
+          }
+        } else {
+          setPlayers([])
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled && mode === 'create') {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -129,19 +133,25 @@ export function AdminStatisticCreateEditPage({
       setIsLoading(true)
       setFormError(null)
 
-      const result = await playerStatsService.getById(id)
+      try {
+        const result = await playerStatsService.getById(id)
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (result.success && result.data) {
+          setDraft(mapPlayerStatsResponseToFormDraft(result.data))
+        } else {
+          setFormError(result.message || 'İstatistik yüklenemedi.')
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (result.success && result.data) {
-        setDraft(mapPlayerStatsResponseToFormDraft(result.data))
-      } else {
-        setFormError(result.message || 'İstatistik yüklenemedi.')
-      }
-
-      setIsLoading(false)
     }
 
     void loadStatistic()
@@ -180,25 +190,29 @@ export function AdminStatisticCreateEditPage({
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await playerStatsService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await playerStatsService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/istatistikler')
+        if (result.success) {
+          navigate('/yonetim/istatistikler')
+        } else {
+          setFormError(result.message || 'İstatistik kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'İstatistik kaydedilemedi.')
-      }
-    } else {
-      const result = await playerStatsService.update(mapDraftToUpdateRequest(draft))
+        const result = await playerStatsService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/istatistikler')
-      } else {
-        setFormError(result.message || 'İstatistik güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/istatistikler')
+        } else {
+          setFormError(result.message || 'İstatistik güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

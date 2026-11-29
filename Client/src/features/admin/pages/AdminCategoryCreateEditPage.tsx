@@ -59,29 +59,35 @@ export function AdminCategoryCreateEditPage({
         return
       }
 
-      const [categoryResult, listResult] = await Promise.all([
-        categoryService.getById(id),
-        categoryService.getAllForAdmin({ search: undefined, sort: 'name-asc' }),
-      ])
+      try {
+        const [categoryResult, listResult] = await Promise.all([
+          categoryService.getById(id),
+          categoryService.getAllForAdmin({ search: undefined, sort: 'name-asc' }),
+        ])
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (categoryResult.success && categoryResult.data) {
+          setDraft(mapCategoryResponseToFormDraft(categoryResult.data))
+        } else {
+          setFormError(categoryResult.message || 'Kategori yüklenemedi.')
+        }
+
+        if (listResult.success && listResult.data) {
+          const match = listResult.data.find((item) => item.id === id)
+          setLinkedPostCount(match?.postCount ?? 0)
+        } else {
+          setLinkedPostCount(0)
+        }
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (categoryResult.success && categoryResult.data) {
-        setDraft(mapCategoryResponseToFormDraft(categoryResult.data))
-      } else {
-        setFormError(categoryResult.message || 'Kategori yüklenemedi.')
-      }
-
-      if (listResult.success && listResult.data) {
-        const match = listResult.data.find((item) => item.id === id)
-        setLinkedPostCount(match?.postCount ?? 0)
-      } else {
-        setLinkedPostCount(0)
-      }
-
-      setIsLoading(false)
     }
 
     void loadPage()
@@ -120,25 +126,29 @@ export function AdminCategoryCreateEditPage({
     setIsSaving(true)
     setFormError(null)
 
-    if (mode === 'create') {
-      const result = await categoryService.add(mapDraftToCreateRequest(draft))
+    try {
+      if (mode === 'create') {
+        const result = await categoryService.add(mapDraftToCreateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/kategoriler')
+        if (result.success) {
+          navigate('/yonetim/kategoriler')
+        } else {
+          setFormError(result.message || 'Kategori kaydedilemedi.')
+        }
       } else {
-        setFormError(result.message || 'Kategori kaydedilemedi.')
-      }
-    } else {
-      const result = await categoryService.update(mapDraftToUpdateRequest(draft))
+        const result = await categoryService.update(mapDraftToUpdateRequest(draft))
 
-      if (result.success) {
-        navigate('/yonetim/kategoriler')
-      } else {
-        setFormError(result.message || 'Kategori güncellenemedi.')
+        if (result.success) {
+          navigate('/yonetim/kategoriler')
+        } else {
+          setFormError(result.message || 'Kategori güncellenemedi.')
+        }
       }
+    } catch {
+      // apiClient already surfaces errors via toast
+    } finally {
+      setIsSaving(false)
     }
-
-    setIsSaving(false)
   }
 
   async function handleConfirmDelete() {

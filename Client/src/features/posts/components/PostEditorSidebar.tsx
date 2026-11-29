@@ -1,11 +1,16 @@
 import { Link } from 'react-router-dom'
 import { editorGuidelines } from '../utils/postEditorCopy'
 
+export type PostEditorPollOptionDraft = {
+  clientKey: string
+  text: string
+}
+
 type PostEditorSidebarProps = {
   mode: 'create' | 'edit'
   cancelTo: string
   pollQuestion: string
-  pollOptions: string[]
+  pollOptions: PostEditorPollOptionDraft[]
   hasExistingPoll?: boolean
   existingPollQuestion?: string | null
   existingPollTotalVotes?: number
@@ -13,9 +18,9 @@ type PostEditorSidebarProps = {
   canPublish: boolean
   isSubmitting: boolean
   onPollQuestionChange: (value: string) => void
-  onPollOptionChange: (index: number, value: string) => void
+  onPollOptionChange: (clientKey: string, value: string) => void
   onAddPollOption: () => void
-  onRemovePollOption: (index: number) => void
+  onRemovePollOption: (clientKey: string) => void
   onDeactivatePollChange?: (value: boolean) => void
   onPublish: () => void
 }
@@ -106,13 +111,13 @@ export function PostEditorSidebar({
                 Seçenekler
               </span>
               {pollOptions.map((option, index) => (
-                <div key={index} className="flex items-center gap-space-xs">
+                <div key={option.clientKey} className="flex items-center gap-space-xs">
                   <input
                     type="text"
                     maxLength={200}
-                    value={option}
+                    value={option.text}
                     onChange={(event) => {
-                      onPollOptionChange(index, event.target.value)
+                      onPollOptionChange(option.clientKey, event.target.value)
                     }}
                     placeholder={`Seçenek ${index + 1}`}
                     className="font-body w-full bg-surface-container px-space-md py-space-sm text-body-md text-on-surface focus:ring-1 focus:ring-primary focus:outline-none"
@@ -121,7 +126,7 @@ export function PostEditorSidebar({
                     <button
                       type="button"
                       onClick={() => {
-                        onRemovePollOption(index)
+                        onRemovePollOption(option.clientKey)
                       }}
                       className="font-label shrink-0 cursor-pointer px-space-sm py-space-xs text-label-md text-error uppercase"
                     >

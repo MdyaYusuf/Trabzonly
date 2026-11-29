@@ -3,12 +3,26 @@ import { useNavigate, useParams } from 'react-router-dom'
 import categoryService from '../../categories/categoryService'
 import type { CategoryResponseDto } from '../../categories/categoryTypes'
 import { PostEditorForm } from '../components/PostEditorForm'
-import { PostEditorSidebar } from '../components/PostEditorSidebar'
+import {
+  PostEditorSidebar,
+  type PostEditorPollOptionDraft,
+} from '../components/PostEditorSidebar'
 import { PostEditorToolbar } from '../components/PostEditorToolbar'
 import postService from '../postService'
 
 type PostCreateEditPageProps = {
   mode?: 'create' | 'edit'
+}
+
+function createPollOptionDraft(text = ''): PostEditorPollOptionDraft {
+  return {
+    clientKey: crypto.randomUUID(),
+    text,
+  }
+}
+
+function createDefaultPollOptions(): PostEditorPollOptionDraft[] {
+  return [createPollOptionDraft(), createPollOptionDraft()]
 }
 
 export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) {
@@ -25,7 +39,9 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
   const [summary, setSummary] = useState('')
   const [body, setBody] = useState('')
   const [pollQuestion, setPollQuestion] = useState('')
-  const [pollOptions, setPollOptions] = useState(['', ''])
+  const [pollOptions, setPollOptions] = useState<PostEditorPollOptionDraft[]>(
+    createDefaultPollOptions,
+  )
   const [hasExistingPoll, setHasExistingPoll] = useState(false)
   const [existingPollQuestion, setExistingPollQuestion] = useState<string | null>(null)
   const [existingPollTotalVotes, setExistingPollTotalVotes] = useState(0)
@@ -71,31 +87,37 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
     async function loadPost() {
       setIsLoading(true)
 
-      const result = await postService.getById(editPostId)
+      try {
+        const result = await postService.getById(editPostId)
 
-      if (cancelled) {
-        return
+        if (cancelled) {
+          return
+        }
+
+        if (!result.success || !result.data) {
+          setStatusMessage('Gönderi yüklenemedi.')
+          return
+        }
+
+        const post = result.data
+        setTitle(post.title)
+        setCategoryId(post.categoryId)
+        setSummary(post.description ?? '')
+        setBody(post.content)
+        setIsActive(post.isActive)
+        setHasExistingPoll(Boolean(post.poll))
+        setExistingPollQuestion(post.poll?.question ?? null)
+        setExistingPollTotalVotes(post.poll?.totalVotes ?? 0)
+        setDeactivatePoll(false)
+        setPollQuestion('')
+        setPollOptions(createDefaultPollOptions())
+      } catch {
+        // apiClient already surfaces errors via toast
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-
-      if (!result.success || !result.data) {
-        setStatusMessage('Gönderi yüklenemedi.')
-        setIsLoading(false)
-        return
-      }
-
-      const post = result.data
-      setTitle(post.title)
-      setCategoryId(post.categoryId)
-      setSummary(post.description ?? '')
-      setBody(post.content)
-      setIsActive(post.isActive)
-      setHasExistingPoll(Boolean(post.poll))
-      setExistingPollQuestion(post.poll?.question ?? null)
-      setExistingPollTotalVotes(post.poll?.totalVotes ?? 0)
-      setDeactivatePoll(false)
-      setPollQuestion('')
-      setPollOptions(['', ''])
-      setIsLoading(false)
     }
 
     void loadPost()
@@ -114,7 +136,9 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
       return
     }
 
-    const filledOptions = pollOptions.map((option) => option.trim()).filter(Boolean)
+    const filledOptions = pollOptions
+      .map((option) => option.text.trim())
+      .filter((option) => option.length > 0)
     const trimmedQuestion = pollQuestion.trim()
     const hasPollIntent = trimmedQuestion.length > 0 || filledOptions.length > 0
     const includePoll =
@@ -235,19 +259,21 @@ export function PostCreateEditPage({ mode: modeProp }: PostCreateEditPageProps) 
               canPublish={canPublish}
               isSubmitting={isSubmitting}
               onPollQuestionChange={setPollQuestion}
-              onPollOptionChange={(index, value) => {
+              onPollOptionChange={(clientKey, value) => {
                 setPollOptions((current) =>
-                  current.map((option, optionIndex) =>
-                    optionIndex === index ? value : option,
+                  current.map((option) =>
+                    option.clientKey === clientKey
+                      ? { ...option, text: value }
+                      : option,
                   ),
                 )
               }}
               onAddPollOption={() => {
-                setPollOptions((current) => [...current, ''])
+                setPollOptions((current) => [...current, createPollOptionDraft()])
               }}
-              onRemovePollOption={(index) => {
+              onRemovePollOption={(clientKey) => {
                 setPollOptions((current) =>
-                  current.filter((_, optionIndex) => optionIndex !== index),
+                  current.filter((option) => option.clientKey !== clientKey),
                 )
               }}
               onDeactivatePollChange={setDeactivatePoll}
