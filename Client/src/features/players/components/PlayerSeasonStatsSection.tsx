@@ -131,6 +131,9 @@ export function PlayerSeasonStatsSection({ player }: PlayerSeasonStatsSectionPro
           <h2 className="font-headline text-headline-md font-bold tracking-tight text-primary">
             {sectionTitle}
           </h2>
+          <p className="font-body mt-1 text-[12px] text-on-surface-variant">
+            İstatistiklere avrupa ve kupa maçları dahildir.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-space-xs">
           <span className="bg-primary-container px-space-sm py-space-xs font-kicker text-kicker font-bold text-on-primary">

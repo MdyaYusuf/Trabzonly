@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
+  getMaxListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import roleService from '@/features/roles/roleService'
@@ -9,7 +11,6 @@ import { AdminMemberActiveModal } from '../components/AdminMemberActiveModal'
 import { AdminMemberDeleteModal } from '../components/AdminMemberDeleteModal'
 import { AdminMemberListFilters } from '../components/AdminMemberListFilters'
 import { AdminMemberListHeader } from '../components/AdminMemberListHeader'
-import { AdminMemberPagination } from '../components/AdminMemberPagination'
 import { AdminMemberTable } from '../components/AdminMemberTable'
 import { mapUserAdminItemToListRow } from '../utils/adminMemberDraftUtils'
 import type {
@@ -212,6 +213,9 @@ export function AdminMemberListPage() {
     setDeletingId(null)
   }
 
+  const totalPages = getMaxListPage(totalCount, pageSize)
+  const currentPage = Math.min(page, totalPages)
+
   return (
     <div className="flex flex-col">
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
@@ -245,11 +249,13 @@ export function AdminMemberListPage() {
         )}
 
         {!isLoading && totalCount > 0 ? (
-          <AdminMemberPagination
-            page={page}
-            pageSize={pageSize}
-            total={totalCount}
+          <ListPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            itemLabel="Üye"
             onPageChange={setPage}
+            pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
         ) : null}

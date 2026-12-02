@@ -43,7 +43,7 @@ export function createEmptyAdminPollFormDraft(): AdminPollFormDraft {
 
 export function mapPollAdminItemToListRow(poll: PollAdminListItemDto): AdminPollListRow {
   const status: AdminPollStatus = poll.isActive ? 'active' : 'passive'
-  let targetLabel = '—'
+  let targetLabel: string
 
   if (poll.scope === 'player') {
     targetLabel = poll.playerName?.trim() || `Oyuncu #${poll.playerId}`

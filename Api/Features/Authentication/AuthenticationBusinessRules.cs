@@ -19,6 +19,15 @@ public class AuthenticationBusinessRules
     }
   }
 
+  public void UserEmailMustBeConfirmed(User? user)
+  {
+    if (user != null && !user.EmailConfirmed)
+    {
+      throw new ForbiddenException(
+        "E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıyı kullanın veya doğrulama e-postasını yeniden gönderin.");
+    }
+  }
+
   public void RefreshTokenMustBeValid(User? user)
   {
     if (user == null || user.RefreshTokenExpiration < DateTimeOffset.UtcNow)
@@ -29,6 +38,11 @@ public class AuthenticationBusinessRules
     if (!user.IsActive)
     {
       throw new AuthorizationException("Hesabınız pasif durumdadır. Lütfen yönetici ile iletişime geçin.");
+    }
+
+    if (!user.EmailConfirmed)
+    {
+      throw new AuthorizationException("E-posta adresiniz doğrulanmadığı için oturum yenilenemedi. Lütfen e-postanızı doğrulayın.");
     }
   }
 

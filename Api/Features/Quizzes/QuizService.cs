@@ -15,7 +15,6 @@ public class QuizService(
   QuizMapper _mapper,
   QuizBusinessRules _businessRules,
   QuizCategoryBusinessRules _categoryBusinessRules,
-  UserBusinessRules _userBusinessRules,
   IUnitOfWork _unitOfWork,
   IValidator<CreateQuizRequest> _createValidator,
   IValidator<UpdateQuizRequest> _updateValidator,
@@ -520,8 +519,6 @@ public class QuizService(
     Guid currentUserId,
     CancellationToken cancellationToken = default)
   {
-    await _userBusinessRules.EmailMustBeConfirmedAsync(currentUserId, cancellationToken: cancellationToken);
-
     var validationResult = await _submitValidator.ValidateAsync(request, cancellationToken);
 
     if (!validationResult.IsValid)

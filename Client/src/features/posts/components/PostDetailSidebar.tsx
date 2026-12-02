@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { publicProfilePath } from '@/features/users/components/UserProfileLink'
+import { publicProfilePath } from '@/features/users/utils/publicProfilePath'
 import postService from '../postService'
 import type { PostResponseDto } from '../postTypes'
 import { forumPrinciples } from '../utils/postsFeedTypes'

@@ -71,7 +71,7 @@ export const playerStatsSlice = createSlice({
       updateInList(state.topScorers);
       updateInList(state.topAssisters);
     },
-    removePlayerStatsFromState: (state, action: PayloadAction<string>) => {
+    removePlayerStatsFromState: (state, action: PayloadAction<number>) => {
       state.stats = state.stats.filter((s) => s.id !== action.payload);
       state.topScorers = state.topScorers.filter((s) => s.id !== action.payload);
       state.topAssisters = state.topAssisters.filter((s) => s.id !== action.payload);

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Api.Core.Email;
+using Api.Core.Logging;
 using Api.Core.Middlewares;
 using Api.Core.Responses;
 using Api.Core.Security;
@@ -23,7 +24,6 @@ using Api.Features.ContactMessages;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Api.Features.Categories;
 using Api.Features.Posts;
@@ -31,32 +31,13 @@ using Api.Features.Squads;
 using Serilog;
 using Serilog.Events;
 
-Log.Logger = new LoggerConfiguration()
-  .MinimumLevel.Information()
-  .WriteTo.Console()
-  .CreateBootstrapLogger();
+SerilogExtensions.CreateBootstrapLogger();
 
 try
 {
   var builder = WebApplication.CreateBuilder(args);
 
-  builder.Host.UseSerilog((context, services, configuration) =>
-  {
-    string logsDirectory = Path.Combine(context.HostingEnvironment.ContentRootPath, "Logs");
-    Directory.CreateDirectory(logsDirectory);
-
-    configuration
-      .ReadFrom.Configuration(context.Configuration)
-      .ReadFrom.Services(services)
-      .Enrich.FromLogContext()
-      .WriteTo.Console()
-      .WriteTo.File(
-        path: Path.Combine(logsDirectory, "trabzonly-.log"),
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 7,
-        shared: true,
-        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
-  });
+  builder.AddSerilogLogging();
 
   builder.Services.AddControllers().AddJsonOptions(options =>
   {
@@ -233,7 +214,7 @@ try
 
   app.Run();
 }
-catch (Exception ex)
+catch (Exception ex) when (ex is not HostAbortedException)
 {
   Log.Fatal(ex, "Uygulama başlatılamadı.");
   throw;

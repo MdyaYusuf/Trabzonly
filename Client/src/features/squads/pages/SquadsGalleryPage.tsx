@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
   shouldSkipListFetch,
@@ -9,7 +10,6 @@ import { SquadsGalleryBreadcrumb } from '../components/SquadsGalleryBreadcrumb'
 import { SquadsGalleryCta } from '../components/SquadsGalleryCta'
 import { SquadsGalleryFilters } from '../components/SquadsGalleryFilters'
 import { SquadsGalleryHero } from '../components/SquadsGalleryHero'
-import { SquadsGalleryPagination } from '../components/SquadsGalleryPagination'
 import { SquadsGallerySidebar } from '../components/SquadsGallerySidebar'
 import squadService from '../squadService'
 import { mapSquadPreviewToGalleryCard } from '../utils/mapSquadToGalleryCard'
@@ -166,10 +166,11 @@ export function SquadsGalleryPage() {
                 </div>
               )}
 
-              <SquadsGalleryPagination
+              <ListPagination
                 currentPage={currentPage}
                 totalPages={totalPages}
                 totalCount={totalCount}
+                itemLabel="Kadro"
                 onPageChange={handlePageChange}
               />
             </div>

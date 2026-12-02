@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
@@ -326,19 +326,17 @@ export function SquadBuilderPage() {
     }
   }
 
-  useEffect(() => {
-    if (!starterPlayerIds.has(captainPlayerId)) {
-      setCaptainPlayerId('')
-    }
+  if (captainPlayerId !== '' && !starterPlayerIds.has(captainPlayerId)) {
+    setCaptainPlayerId('')
+  }
 
-    if (!starterPlayerIds.has(cornerTakerPlayerId)) {
-      setCornerTakerPlayerId('')
-    }
+  if (cornerTakerPlayerId !== '' && !starterPlayerIds.has(cornerTakerPlayerId)) {
+    setCornerTakerPlayerId('')
+  }
 
-    if (!starterPlayerIds.has(freeKickTakerPlayerId)) {
-      setFreeKickTakerPlayerId('')
-    }
-  }, [starterPlayerIds, captainPlayerId, cornerTakerPlayerId, freeKickTakerPlayerId])
+  if (freeKickTakerPlayerId !== '' && !starterPlayerIds.has(freeKickTakerPlayerId)) {
+    setFreeKickTakerPlayerId('')
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -436,9 +434,14 @@ export function SquadBuilderPage() {
     })
   }
 
+  const applySquadToBuilderRef = useRef(applySquadToBuilder)
+
+  useEffect(() => {
+    applySquadToBuilderRef.current = applySquadToBuilder
+  })
+
   useEffect(() => {
     if (!editSquadId) {
-      setIsLoadingSquad(false)
       return
     }
 
@@ -467,7 +470,7 @@ export function SquadBuilderPage() {
 
       const slotPlayers = (result.data.slots ?? []).map(mapSquadSlotToBuilderPlayer)
       setPlayers((prev) => mergeBuilderPlayers(prev, slotPlayers))
-      applySquadToBuilder(result.data)
+      applySquadToBuilderRef.current(result.data)
       setIsLoadingSquad(false)
     }
 
@@ -478,42 +481,48 @@ export function SquadBuilderPage() {
     }
   }, [editSquadId, navigate])
 
-  useEffect(() => {
-    setRoleAssignments((prev) => {
-      let changed = false
-      const next = { ...prev }
+  const normalizedRoleAssignments = normalizeRoleAssignments(roleAssignments)
 
-      for (const slotId of slotIdsForFormation(formationId)) {
-        if (!starterAssignments[slotId]) {
-          if (next[slotId] != null) {
-            delete next[slotId]
-            changed = true
-          }
-          continue
-        }
+  if (normalizedRoleAssignments !== roleAssignments) {
+    setRoleAssignments(normalizedRoleAssignments)
+  }
 
-        const roleOptions = rolesBySlotId.get(slotId) ?? []
-        const currentRoleId = next[slotId]
-        const roleStillValid = roleOptions.some((role) => role.id === currentRoleId)
+  function normalizeRoleAssignments(
+    prev: Partial<Record<BuilderSlotId, number>>,
+  ): Partial<Record<BuilderSlotId, number>> {
+    let changed = false
+    const next = { ...prev }
 
-        if (roleStillValid) {
-          continue
-        }
-
-        const fallback = roleOptions[0]?.id
-
-        if (fallback) {
-          next[slotId] = fallback
-          changed = true
-        } else if (currentRoleId != null) {
+    for (const slotId of slotIdsForFormation(formationId)) {
+      if (!starterAssignments[slotId]) {
+        if (next[slotId] != null) {
           delete next[slotId]
           changed = true
         }
+        continue
       }
 
-      return changed ? next : prev
-    })
-  }, [formationId, starterAssignments, rolesBySlotId])
+      const roleOptions = rolesBySlotId.get(slotId) ?? []
+      const currentRoleId = next[slotId]
+      const roleStillValid = roleOptions.some((role) => role.id === currentRoleId)
+
+      if (roleStillValid) {
+        continue
+      }
+
+      const fallback = roleOptions[0]?.id
+
+      if (fallback) {
+        next[slotId] = fallback
+        changed = true
+      } else if (currentRoleId != null) {
+        delete next[slotId]
+        changed = true
+      }
+    }
+
+    return changed ? next : prev
+  }
 
   function showToast(message: string) {
     setFeedbackToast(message)

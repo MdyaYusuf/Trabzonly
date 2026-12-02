@@ -151,19 +151,13 @@ export function MatchWeekPlayerRateControl({
     setIsOpen((prev) => !prev)
   }
 
-  useEffect(() => {
-    if (currentUserScore != null) {
-      setSelectedScore(toRatingScore(currentUserScore))
-      return
-    }
+  const scoreSyncKey = `${playerId}|${currentUserScore ?? ''}|${isAuthenticated}`
+  const [prevScoreSyncKey, setPrevScoreSyncKey] = useState(scoreSyncKey)
 
-    if (!isAuthenticated) {
-      setSelectedScore(null)
-      return
-    }
-
-    setSelectedScore(null)
-  }, [playerId, currentUserScore, isAuthenticated])
+  if (prevScoreSyncKey !== scoreSyncKey) {
+    setPrevScoreSyncKey(scoreSyncKey)
+    setSelectedScore(toRatingScore(currentUserScore))
+  }
 
   useEffect(() => {
     const host = clickHost ?? (placement === 'corner' ? cornerHost : null)
@@ -347,10 +341,10 @@ export function MatchWeekPlayerRateControl({
       return
     }
 
-    clickHost.title = title
+    clickHost.setAttribute('title', title)
 
     return () => {
-      clickHost.title = ''
+      clickHost.removeAttribute('title')
     }
   }, [clickHost, title])
 

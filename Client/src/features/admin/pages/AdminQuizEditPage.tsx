@@ -27,8 +27,6 @@ export function AdminQuizEditPage() {
 
   useEffect(() => {
     if (!quizId) {
-      setLoadError(true)
-      setIsLoading(false)
       return
     }
 
@@ -278,7 +276,7 @@ export function AdminQuizEditPage() {
   const actionButtonClass =
     'font-label inline-flex h-10 w-[8.75rem] cursor-pointer items-center justify-center gap-1 border px-space-md text-label-md uppercase'
 
-  if (isLoading) {
+  if (isLoading && quizId) {
     return (
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
         <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">

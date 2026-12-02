@@ -1,10 +1,6 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-
-export function publicProfilePath(username: string): string {
-  const cleaned = username.trim().replace(/^@+/, '')
-  return `/uyeler/${encodeURIComponent(cleaned)}`
-}
+import { publicProfilePath } from '../utils/publicProfilePath'
 
 type UserProfileLinkProps = {
   username: string

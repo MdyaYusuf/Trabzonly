@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
+  getMaxListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import injuryService from '@/features/injuries/injuryService'
@@ -9,7 +11,6 @@ import seasonService from '@/features/seasons/seasonService'
 import { AdminInjuryDeleteModal } from '../components/AdminInjuryDeleteModal'
 import { AdminInjuryListFilters } from '../components/AdminInjuryListFilters'
 import { AdminInjuryListHeader } from '../components/AdminInjuryListHeader'
-import { AdminInjuryPagination } from '../components/AdminInjuryPagination'
 import { AdminInjuryTable } from '../components/AdminInjuryTable'
 import { formatAdminPlayerOptionLabel } from '../utils/formatAdminPlayerOptionLabel'
 import { mapInjuryResponseToListRow } from '../utils/adminInjuryDraftUtils'
@@ -199,6 +200,9 @@ export function AdminInjuryListPage() {
     setDeletingId(null)
   }
 
+  const totalPages = getMaxListPage(totalCount, pageSize)
+  const currentPage = Math.min(page, totalPages)
+
   return (
     <div className="flex flex-col">
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
@@ -229,11 +233,13 @@ export function AdminInjuryListPage() {
         )}
 
         {!isLoading && totalCount > 0 ? (
-          <AdminInjuryPagination
-            page={page}
-            pageSize={pageSize}
-            total={totalCount}
+          <ListPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            itemLabel="Sakatlık"
             onPageChange={setPage}
+            pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
         ) : null}

@@ -1,22 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AuthCard, AuthPageShell } from '@/features/auth/components/AuthPageShell'
 import { authService } from '@/features/auth/authService'
-import { setCredentials } from '@/features/auth/authSlice'
-import { useAppDispatch, useAppSelector } from '@/core/store/hooks'
 
 export function VerifyEmailPage() {
-  const dispatch = useAppDispatch()
-  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated)
-  const isAuthenticatedRef = useRef(isAuthenticated)
   const [searchParams] = useSearchParams()
   const email = searchParams.get('email')?.trim() ?? ''
   const token = searchParams.get('token')?.trim() ?? ''
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
   const [message, setMessage] = useState('E-posta adresiniz doğrulanıyor...')
   const [isResending, setIsResending] = useState(false)
-
-  isAuthenticatedRef.current = isAuthenticated
 
   useEffect(() => {
     let cancelled = false
@@ -40,19 +33,6 @@ export function VerifyEmailPage() {
         if (response.success) {
           setStatus('success')
           setMessage(response.message || 'E-posta adresiniz doğrulandı.')
-
-          if (isAuthenticatedRef.current) {
-            try {
-              const me = await authService.checkAuth()
-
-              if (me.success && me.data) {
-                dispatch(setCredentials(me.data))
-              }
-            } catch {
-              // Banner will clear on next session restore.
-            }
-          }
-
           return
         }
 
@@ -71,7 +51,7 @@ export function VerifyEmailPage() {
     return () => {
       cancelled = true
     }
-  }, [dispatch, email, token])
+  }, [email, token])
 
   async function handleResend() {
     if (!email || isResending) {

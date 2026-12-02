@@ -25,7 +25,7 @@ export type ApiClientOptions = RequestInit & {
   silentNotFound?: boolean;
 };
 
-function isApiResponse<T>(error: unknown): error is ApiResponse<T> {
+export function isApiResponse<T>(error: unknown): error is ApiResponse<T> {
   return (
     error !== null &&
     typeof error === 'object' &&
@@ -198,7 +198,7 @@ const handleApiError = (errorResponse: ApiResponse<unknown>) => {
     case 401:
       break;
     case 403:
-      toast.error("Bu işlem için yetkiniz bulunmamaktadır.");
+      toast.error(message || "Bu işlem için yetkiniz bulunmamaktadır.");
       break;
     case 400:
       if (errors && errors.length > 0) {

@@ -31,6 +31,8 @@ export function AdminPlayerCreateEditPage({
   const { playerId } = useParams<{ playerId: string }>()
   const navigate = useNavigate()
   const mode = modeProp ?? (playerId ? 'edit' : 'create')
+  const editId = mode === 'edit' && playerId ? Number(playerId) : null
+  const hasInvalidEditId = editId !== null && (!Number.isFinite(editId) || editId <= 0)
   const module = getAdminPlayerModule(category)
 
   const [draft, setDraft] = useState<AdminPlayerFormDraft>(() =>
@@ -85,18 +87,11 @@ export function AdminPlayerCreateEditPage({
   }, [mode, category])
 
   useEffect(() => {
-    if (mode !== 'edit' || !playerId) {
+    if (editId === null || hasInvalidEditId) {
       return
     }
 
-    const id = Number(playerId)
-
-    if (!Number.isFinite(id) || id <= 0) {
-      setFormError('Geçersiz oyuncu kimliği.')
-      setIsLoading(false)
-      return
-    }
-
+    const id = editId
     let cancelled = false
 
     async function loadPlayer() {
@@ -139,7 +134,7 @@ export function AdminPlayerCreateEditPage({
     return () => {
       cancelled = true
     }
-  }, [mode, playerId, category, navigate])
+  }, [editId, hasInvalidEditId, category, navigate])
 
   function updateField<K extends keyof AdminPlayerFormDraft>(
     key: K,
@@ -270,7 +265,9 @@ export function AdminPlayerCreateEditPage({
     </div>
   )
 
-  if (isLoading) {
+  const visibleFormError = hasInvalidEditId ? 'Geçersiz oyuncu kimliği.' : formError
+
+  if (isLoading && !hasInvalidEditId) {
     return (
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
         <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
@@ -294,9 +291,9 @@ export function AdminPlayerCreateEditPage({
           {actionButtons}
         </header>
 
-        {formError ? (
+        {visibleFormError ? (
           <p className="font-body border border-error/40 bg-error-container px-space-md py-space-sm text-body-md text-on-error-container">
-            {formError}
+            {visibleFormError}
           </p>
         ) : null}
 

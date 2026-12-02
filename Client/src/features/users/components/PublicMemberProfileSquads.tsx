@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import { SquadGalleryCard } from '@/features/squads/components/SquadGalleryCard'
-import { SquadsGalleryPagination } from '@/features/squads/components/SquadsGalleryPagination'
 import squadService from '@/features/squads/squadService'
 import { mapSquadPreviewToGalleryCard } from '@/features/squads/utils/mapSquadToGalleryCard'
 import {
@@ -105,34 +105,29 @@ export function PublicMemberProfileSquads({ userId }: PublicMemberProfileSquadsP
 
   const currentPage = Math.min(page, totalPages)
 
-  if (isLoading) {
-    return (
-      <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-        Kadrolar yükleniyor...
-      </p>
-    )
-  }
-
-  if (squads.length === 0) {
-    return (
-      <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-        Bu üyenin henüz yayınlanmış kadrosu yok.
-      </p>
-    )
-  }
-
   return (
     <div className="flex flex-col gap-space-md">
-      <div className="grid grid-cols-1 gap-gutter md:grid-cols-2">
-        {squads.map((squad) => (
-          <SquadGalleryCard key={squad.id} squad={squad} />
-        ))}
-      </div>
+      {isLoading ? (
+        <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+          Kadrolar yükleniyor...
+        </p>
+      ) : squads.length === 0 ? (
+        <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+          Bu üyenin henüz yayınlanmış kadrosu yok.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-gutter md:grid-cols-2">
+          {squads.map((squad) => (
+            <SquadGalleryCard key={squad.id} squad={squad} />
+          ))}
+        </div>
+      )}
 
-      <SquadsGalleryPagination
+      <ListPagination
         currentPage={currentPage}
         totalPages={totalPages}
         totalCount={totalCount}
+        itemLabel="Kadro"
         onPageChange={setPage}
       />
     </div>

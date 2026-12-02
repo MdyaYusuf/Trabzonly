@@ -22,8 +22,6 @@ export function PostDetailPage() {
 
   useEffect(() => {
     if (!postId) {
-      setNotFound(true)
-      setIsLoading(false)
       return
     }
 
@@ -76,7 +74,7 @@ export function PostDetailPage() {
     }
   }, [postId, isAuthenticated, userId])
 
-  if (isLoading) {
+  if (isLoading && postId) {
     return (
       <main className="min-h-screen w-full bg-background pt-16 sm:pt-20">
         <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">

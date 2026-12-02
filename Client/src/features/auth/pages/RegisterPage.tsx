@@ -54,8 +54,6 @@ export function RegisterPage() {
         navigate('/login', {
           state: {
             registeredEmail: email,
-            notice:
-              'Kayıt başarılı. Giriş yapmadan önce e-posta kutunuzdaki doğrulama bağlantısını kullanın.',
           },
         })
         return

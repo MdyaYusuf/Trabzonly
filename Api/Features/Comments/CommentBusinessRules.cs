@@ -1,12 +1,9 @@
 using Api.Core.Exceptions;
-using Api.Features.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features.Comments;
 
-public class CommentBusinessRules(
-  ICommentRepository _commentRepository,
-  UserBusinessRules _userBusinessRules)
+public class CommentBusinessRules(ICommentRepository _commentRepository)
 {
   public async Task<Comment> GetCommentIfExistAsync(
     Guid id,
@@ -45,8 +42,6 @@ public class CommentBusinessRules(
     string userRole,
     CancellationToken cancellationToken = default)
   {
-    await _userBusinessRules.EmailMustBeConfirmedAsync(userId, userRole, cancellationToken);
-
     if (userRole == "Admin")
     {
       return;

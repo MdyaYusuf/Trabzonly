@@ -149,7 +149,7 @@ export function PublicMemberProfilePosts({ userId }: PublicMemberProfilePostsPro
       return
     }
 
-    el.scrollTop = Math.max(0, el.scrollTop - delta)
+    el.scrollTo({ top: Math.max(0, el.scrollTop - delta), behavior: 'instant' })
     scrollAdjustRef.current = 0
   }, [posts, feedScrollEl])
 
@@ -184,38 +184,40 @@ export function PublicMemberProfilePosts({ userId }: PublicMemberProfilePostsPro
         </button>
       </div>
 
-      <div className="flex flex-col bg-background shadow-[0_4px_24px_rgba(31,27,23,0.06)]">
-        <div ref={setFeedScrollEl} className={FEED_SCROLL_PANEL_CLASS}>
-          {isLoading ? (
-            <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-              Gönderiler yükleniyor...
-            </p>
-          ) : posts.length === 0 ? (
-            <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-              Bu üyenin henüz yayınlanmış gönderisi yok.
-            </p>
-          ) : (
-            <>
-              {hasTrimmedWindow ? (
-                <p className="font-body border-b border-outline-variant/15 py-space-sm text-center text-body-sm text-on-surface-variant/70">
-                  Eski gönderiler temizlendi — başa dönmek için Yenile.
-                </p>
-              ) : null}
-              {posts.map((post) => (
-                <div key={post.id} data-feed-post-id={post.id}>
-                  <PostCard post={post} />
-                </div>
-              ))}
-              <PostsFeedLoadMore
-                hasMore={hasMore}
-                isLoadingMore={isLoadingMore}
-                onLoadMore={handleLoadMore}
-                scrollRoot={feedScrollEl}
-              />
-            </>
-          )}
+      {!isLoading && posts.length === 0 ? (
+        <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+          Bu üyenin henüz yayınlanmış gönderisi yok.
+        </p>
+      ) : (
+        <div className="flex flex-col bg-background shadow-[0_4px_24px_rgba(31,27,23,0.06)]">
+          <div ref={setFeedScrollEl} className={FEED_SCROLL_PANEL_CLASS}>
+            {isLoading ? (
+              <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+                Gönderiler yükleniyor...
+              </p>
+            ) : (
+              <>
+                {hasTrimmedWindow ? (
+                  <p className="font-body border-b border-outline-variant/15 py-space-sm text-center text-body-sm text-on-surface-variant/70">
+                    Eski gönderiler temizlendi — başa dönmek için Yenile.
+                  </p>
+                ) : null}
+                {posts.map((post) => (
+                  <div key={post.id} data-feed-post-id={post.id}>
+                    <PostCard post={post} />
+                  </div>
+                ))}
+                <PostsFeedLoadMore
+                  hasMore={hasMore}
+                  isLoadingMore={isLoadingMore}
+                  onLoadMore={handleLoadMore}
+                  scrollRoot={feedScrollEl}
+                />
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   )
 }

@@ -5,6 +5,7 @@ import { AuthCard, AuthPageShell } from '@/features/auth/components/AuthPageShel
 import { authService } from '@/features/auth/authService'
 import { setCredentials } from '@/features/auth/authSlice'
 import { useAppDispatch } from '@/core/store/hooks'
+import { isApiResponse } from '@/core/api/apiClient'
 
 type LoginLocationState = {
   from?: string
@@ -30,6 +31,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isResending, setIsResending] = useState(false)
+  const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -73,6 +75,7 @@ export function LoginPage() {
     }
 
     setIsSubmitting(true)
+    setNeedsEmailConfirmation(false)
     setStatusMessage('Bordo-Mavi tribüne bağlanıyor...')
 
     try {
@@ -86,8 +89,12 @@ export function LoginPage() {
       }
 
       setStatusMessage(null)
-    } catch {
+    } catch (error: unknown) {
       setStatusMessage(null)
+
+      if (isApiResponse<null>(error) && error.statusCode === 403) {
+        setNeedsEmailConfirmation(true)
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -162,14 +169,18 @@ export function LoginPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-            <button
-              type="button"
-              className="font-label text-label-md font-bold text-on-surface-variant transition-colors hover:text-primary disabled:opacity-60"
-              onClick={() => void handleResendConfirmation()}
-              disabled={isResending || !email.trim()}
-            >
-              {isResending ? 'Gönderiliyor...' : 'Doğrulama e-postasını yeniden gönder'}
-            </button>
+            {needsEmailConfirmation ? (
+              <button
+                type="button"
+                className="font-label text-label-md font-bold text-on-surface-variant transition-colors hover:text-primary disabled:opacity-60"
+                onClick={() => void handleResendConfirmation()}
+                disabled={isResending || !email.trim()}
+              >
+                {isResending ? 'Gönderiliyor...' : 'Doğrulama e-postasını yeniden gönder'}
+              </button>
+            ) : (
+              <span />
+            )}
             <Link
               to="/sifremi-unuttum"
               className="font-label text-label-md font-bold text-secondary transition-colors hover:text-primary"

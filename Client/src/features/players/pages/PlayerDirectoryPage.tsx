@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
   shouldSkipListFetch,
@@ -10,7 +11,6 @@ import { PlayerDirectoryBreadcrumb } from '../components/PlayerDirectoryBreadcru
 import { PlayerDirectoryCta } from '../components/PlayerDirectoryCta'
 import { PlayerDirectoryFilters } from '../components/PlayerDirectoryFilters'
 import { PlayerDirectoryHero } from '../components/PlayerDirectoryHero'
-import { PlayerDirectoryPagination } from '../components/PlayerDirectoryPagination'
 import { PlayerDirectorySidebar } from '../components/PlayerDirectorySidebar'
 import playerService from '../playerService'
 import { PlayerCategory } from '../playerTypes'
@@ -56,9 +56,12 @@ export function PlayerDirectoryPage() {
     return tab?.listTitle ?? 'GÜNCEL KADRO'
   }, [category])
 
-  useEffect(() => {
+  const [sortCategory, setSortCategory] = useState(category)
+
+  if (sortCategory !== category) {
+    setSortCategory(category)
     setSort(defaultSortForCategory(category))
-  }, [category])
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -178,9 +181,6 @@ export function PlayerDirectoryPage() {
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
-  const pageStart = (currentPage - 1) * PAGE_SIZE
-  const rangeStart = totalCount === 0 ? 0 : pageStart + 1
-  const rangeEnd = Math.min(pageStart + PAGE_SIZE, totalCount)
 
   function handlePageChange(nextPage: number) {
     if (nextPage === page) {
@@ -275,12 +275,11 @@ export function PlayerDirectoryPage() {
                 </div>
               )}
 
-              <PlayerDirectoryPagination
-                filteredCount={totalCount}
-                rangeStart={rangeStart}
-                rangeEnd={rangeEnd}
-                totalPages={totalPages}
+              <ListPagination
                 currentPage={currentPage}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                itemLabel="Oyuncu"
                 onPageChange={handlePageChange}
               />
             </div>

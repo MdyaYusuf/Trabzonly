@@ -27,6 +27,8 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
   const { injuryId } = useParams<{ injuryId: string }>()
   const navigate = useNavigate()
   const mode = modeProp ?? (injuryId ? 'edit' : 'create')
+  const editId = mode === 'edit' && injuryId ? Number(injuryId) : null
+  const hasInvalidEditId = editId !== null && (!Number.isFinite(editId) || editId <= 0)
 
   const [draft, setDraft] = useState<AdminInjuryFormDraft>(createEmptyAdminInjuryFormDraft)
   const [players, setPlayers] = useState<AdminInjuryPlayerOption[]>([])
@@ -101,18 +103,11 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
   }, [mode])
 
   useEffect(() => {
-    if (mode !== 'edit' || !injuryId) {
+    if (editId === null || hasInvalidEditId) {
       return
     }
 
-    const id = Number(injuryId)
-
-    if (!Number.isFinite(id) || id <= 0) {
-      setFormError('Geçersiz sakatlık kimliği.')
-      setIsLoading(false)
-      return
-    }
-
+    const id = editId
     let cancelled = false
 
     async function loadInjury() {
@@ -145,7 +140,7 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
     return () => {
       cancelled = true
     }
-  }, [mode, injuryId])
+  }, [editId, hasInvalidEditId])
 
   function updateField<K extends keyof AdminInjuryFormDraft>(
     key: K,
@@ -276,7 +271,9 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
     </div>
   )
 
-  if (isLoading) {
+  const visibleFormError = hasInvalidEditId ? 'Geçersiz sakatlık kimliği.' : formError
+
+  if (isLoading && !hasInvalidEditId) {
     return (
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
         <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
@@ -300,9 +297,9 @@ export function AdminInjuryCreateEditPage({ mode: modeProp }: AdminInjuryCreateE
           {actionButtons}
         </header>
 
-        {formError ? (
+        {visibleFormError ? (
           <p className="font-body border border-error/40 bg-error-container px-space-md py-space-sm text-body-md text-on-error-container">
-            {formError}
+            {visibleFormError}
           </p>
         ) : null}
 

@@ -34,7 +34,6 @@ export function PostsFeedPage() {
   const [page, setPage] = useState(1)
   const [reloadToken, setReloadToken] = useState(0)
   const [posts, setPosts] = useState<FeedPostCard[]>([])
-  const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
@@ -117,7 +116,6 @@ export function PostsFeedPage() {
         const mapped = result.data.items.map(mapPostToFeedCard)
         const nextTotalPages = Math.max(1, Math.ceil(result.data.totalCount / FEED_PAGE_SIZE))
 
-        setTotalCount(result.data.totalCount)
         setTotalPages(nextTotalPages)
 
         if (isFirstPage) {
@@ -149,7 +147,6 @@ export function PostsFeedPage() {
         scrollAdjustRef.current = 0
         setHasTrimmedWindow(false)
         setPosts([])
-        setTotalCount(0)
         setTotalPages(1)
       }
 
@@ -172,7 +169,7 @@ export function PostsFeedPage() {
       return
     }
 
-    el.scrollTop = Math.max(0, el.scrollTop - delta)
+    el.scrollTo({ top: Math.max(0, el.scrollTop - delta), behavior: 'instant' })
     scrollAdjustRef.current = 0
   }, [posts, feedScrollEl])
 
@@ -242,38 +239,40 @@ export function PostsFeedPage() {
                 </button>
               </div>
 
-              <div className="flex flex-col bg-background shadow-[0_4px_24px_rgba(31,27,23,0.06)]">
-                <div ref={setFeedScrollEl} className={FEED_SCROLL_PANEL_CLASS}>
-                  {isLoading ? (
-                    <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-                      Gönderiler yükleniyor...
-                    </p>
-                  ) : posts.length === 0 ? (
-                    <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
-                      Bu filtrelere uygun gönderi bulunamadı.
-                    </p>
-                  ) : (
-                    <>
-                      {hasTrimmedWindow ? (
-                        <p className="font-body border-b border-outline-variant/15 py-space-sm text-center text-body-sm text-on-surface-variant/70">
-                          Eski gönderiler temizlendi — başa dönmek için Yenile.
-                        </p>
-                      ) : null}
-                      {posts.map((post) => (
-                        <div key={post.id} data-feed-post-id={post.id}>
-                          <PostCard post={post} />
-                        </div>
-                      ))}
-                      <PostsFeedLoadMore
-                        hasMore={hasMore}
-                        isLoadingMore={isLoadingMore}
-                        onLoadMore={handleLoadMore}
-                        scrollRoot={feedScrollEl}
-                      />
-                    </>
-                  )}
+              {!isLoading && posts.length === 0 ? (
+                <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+                  Bu filtrelere uygun gönderi bulunamadı.
+                </p>
+              ) : (
+                <div className="flex flex-col bg-background shadow-[0_4px_24px_rgba(31,27,23,0.06)]">
+                  <div ref={setFeedScrollEl} className={FEED_SCROLL_PANEL_CLASS}>
+                    {isLoading ? (
+                      <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
+                        Gönderiler yükleniyor...
+                      </p>
+                    ) : (
+                      <>
+                        {hasTrimmedWindow ? (
+                          <p className="font-body border-b border-outline-variant/15 py-space-sm text-center text-body-sm text-on-surface-variant/70">
+                            Eski gönderiler temizlendi — başa dönmek için Yenile.
+                          </p>
+                        ) : null}
+                        {posts.map((post) => (
+                          <div key={post.id} data-feed-post-id={post.id}>
+                            <PostCard post={post} />
+                          </div>
+                        ))}
+                        <PostsFeedLoadMore
+                          hasMore={hasMore}
+                          isLoadingMore={isLoadingMore}
+                          onLoadMore={handleLoadMore}
+                          scrollRoot={feedScrollEl}
+                        />
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <PostsFeedSidebar />

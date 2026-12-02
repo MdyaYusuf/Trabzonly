@@ -50,7 +50,7 @@ export const playerSlice = createSlice({
     setMostCommentedPlayers: (state, action: PayloadAction<PlayerResponseDto[]>) => {
       state.mostCommentedPlayers = action.payload;
     },
-    removePlayerFromState: (state, action: PayloadAction<string>) => {
+    removePlayerFromState: (state, action: PayloadAction<number>) => {
       state.players = state.players.filter((p) => p.id !== action.payload);
     },
     clearPlayerState: () => initialState,

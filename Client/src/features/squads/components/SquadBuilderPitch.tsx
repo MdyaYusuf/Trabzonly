@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react'
+import { useMemo, useState, type DragEvent } from 'react'
 import type { PositionRoleResponseDto } from '@/features/positions/positionTypes'
 import type {
   BuilderPlayer,
@@ -218,11 +218,14 @@ export function SquadBuilderPitch({
   const [openRoleMenuSlotId, setOpenRoleMenuSlotId] = useState<BuilderSlotId | null>(null)
   const [dropTargetSlotId, setDropTargetSlotId] = useState<BuilderSlotId | null>(null)
 
-  useEffect(() => {
+  const [trackedFormationId, setTrackedFormationId] = useState(formation.id)
+
+  if (trackedFormationId !== formation.id) {
+    setTrackedFormationId(formation.id)
     setOpenPickerSlotId(null)
     setOpenRoleMenuSlotId(null)
     setDropTargetSlotId(null)
-  }, [formation.id])
+  }
 
   const candidatesBySlot = useMemo(() => {
     const map = new Map<BuilderSlotId, BuilderPlayer[]>()

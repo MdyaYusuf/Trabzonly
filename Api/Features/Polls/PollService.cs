@@ -12,7 +12,6 @@ public class PollService(
   IPollOptionRepository _pollOptionRepository,
   IPollVoteRepository _pollVoteRepository,
   PollBusinessRules _businessRules,
-  UserBusinessRules _userBusinessRules,
   IUnitOfWork _unitOfWork,
   IValidator<CreatePollRequest> _createValidator,
   IValidator<UpdatePollRequest> _updateValidator,
@@ -296,8 +295,6 @@ public class PollService(
     Guid currentUserId,
     CancellationToken cancellationToken = default)
   {
-    await _userBusinessRules.EmailMustBeConfirmedAsync(currentUserId, cancellationToken: cancellationToken);
-
     var validationResult = await _voteValidator.ValidateAsync(request, cancellationToken);
 
     if (!validationResult.IsValid)

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
+  getMaxListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import quizCategoryService from '@/features/quizzes/quizCategoryService'
@@ -9,7 +11,6 @@ import type { QuizCategoryResponseDto } from '@/features/quizzes/quizTypes'
 import { AdminQuizDeleteModal } from '../components/AdminQuizDeleteModal'
 import { AdminQuizListFilters } from '../components/AdminQuizListFilters'
 import { AdminQuizListHeader } from '../components/AdminQuizListHeader'
-import { AdminQuizPagination } from '../components/AdminQuizPagination'
 import { AdminQuizTable } from '../components/AdminQuizTable'
 import {
   buildAdminQuizCategoryFilterOptions,
@@ -192,6 +193,9 @@ export function AdminQuizListPage() {
     setDeletingId(null)
   }
 
+  const totalPages = getMaxListPage(totalCount, pageSize)
+  const currentPage = Math.min(page, totalPages)
+
   return (
     <div className="flex flex-col">
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
@@ -223,11 +227,13 @@ export function AdminQuizListPage() {
         )}
 
         {!isLoading && totalCount > 0 ? (
-          <AdminQuizPagination
-            page={page}
-            pageSize={pageSize}
-            total={totalCount}
+          <ListPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            itemLabel="Quiz"
             onPageChange={setPage}
+            pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
         ) : null}

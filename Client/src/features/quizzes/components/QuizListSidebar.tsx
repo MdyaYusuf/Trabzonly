@@ -3,10 +3,8 @@ import { Link } from 'react-router-dom'
 import { useAppSelector } from '@/core/store/hooks'
 import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { FeedGlobalPollCard } from '@/features/posts/components/FeedGlobalPollCard'
-import {
-  publicProfilePath,
-  UserProfileLink,
-} from '@/features/users/components/UserProfileLink'
+import { UserProfileLink } from '@/features/users/components/UserProfileLink'
+import { publicProfilePath } from '@/features/users/utils/publicProfilePath'
 import quizService from '../quizService'
 import type { QuizLeaderboardEntryDto, QuizUserStatsDto } from '../quizTypes'
 import { formatQuizDuration, formatQuizScore } from '../utils/quizFormat'

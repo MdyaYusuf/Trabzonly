@@ -199,27 +199,6 @@ public class UserBusinessRules(IUserRepository _userRepository, IRoleRepository 
     }
   }
 
-  public async Task EmailMustBeConfirmedAsync(
-    Guid userId,
-    string? userRole = null,
-    CancellationToken cancellationToken = default)
-  {
-    if (userRole == "Admin")
-    {
-      return;
-    }
-
-    bool confirmed = await _userRepository.AnyAsync(
-      u => u.Id == userId && u.EmailConfirmed,
-      cancellationToken);
-
-    if (!confirmed)
-    {
-      throw new ForbiddenException(
-        "Bu işlem için e-posta adresinizi doğrulamanız gerekiyor. Gelen kutunuzu kontrol edin.");
-    }
-  }
-
   public void EmailConfirmationTokenMustBeValid(User? user, string rawToken)
   {
     if (user == null

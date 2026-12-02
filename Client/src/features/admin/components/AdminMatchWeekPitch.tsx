@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react'
+import { useMemo, useState, type DragEvent } from 'react'
 import { SquadPitchSlotCaption } from '@/features/squads/components/SquadPitchSlotCaption'
 import { SquadPlayerPickerMenu } from '@/features/squads/components/SquadPlayerPickerMenu'
 import {
@@ -175,10 +175,13 @@ export function AdminMatchWeekPitch({
   const [openPickerSlotId, setOpenPickerSlotId] = useState<BuilderSlotId | null>(null)
   const [dropTargetSlotId, setDropTargetSlotId] = useState<BuilderSlotId | null>(null)
 
-  useEffect(() => {
+  const [trackedFormationId, setTrackedFormationId] = useState(formation.id)
+
+  if (trackedFormationId !== formation.id) {
+    setTrackedFormationId(formation.id)
     setOpenPickerSlotId(null)
     setDropTargetSlotId(null)
-  }, [formation.id])
+  }
 
   const candidatesBySlot = useMemo(() => {
     const map = new Map<BuilderSlotId, BuilderPlayer[]>()

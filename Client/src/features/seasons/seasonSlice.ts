@@ -41,7 +41,7 @@ export const seasonSlice = createSlice({
         state.seasons[index] = action.payload;
       }
     },
-    removeSeasonFromState: (state, action: PayloadAction<string>) => {
+    removeSeasonFromState: (state, action: PayloadAction<number>) => {
       state.seasons = state.seasons.filter((s) => s.id !== action.payload);
     },
     clearSeasonState: () => initialState,

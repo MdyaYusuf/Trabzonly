@@ -76,13 +76,13 @@ export function SiteFooter() {
               Aşağıdaki mail adresi aracılığıyla bizimle iletişime geçebilirsiniz.
             </p>
             <a
-              href="mailto:trabzonly@gmail.com"
+              href="mailto:info@trabzonly.com"
               className="inline-flex items-center gap-space-sm text-on-surface transition-colors hover:text-primary"
             >
               <span className="flex items-center justify-center bg-surface-container p-space-xs">
                 <span className="material-symbols-outlined">mail</span>
               </span>
-              <span className="font-body text-body-sm">trabzonly@gmail.com</span>
+              <span className="font-body text-body-sm">info@trabzonly.com</span>
             </a>
           </div>
         </div>

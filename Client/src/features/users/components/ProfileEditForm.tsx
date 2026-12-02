@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAppDispatch, useAppSelector } from '@/core/store/hooks'
 import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { setCredentials } from '@/features/auth/authSlice'
@@ -30,9 +30,33 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
   const [displayTag, setDisplayTag] = useState(
     authUser?.displayTag ?? DEFAULT_USER_DISPLAY_TAG,
   )
-  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [selectedImage, setSelectedImage] = useState<{ file: File; previewUrl: string } | null>(
+    null,
+  )
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const selectedImageRef = useRef(selectedImage)
+  const imageFile = selectedImage?.file ?? null
+
+  useEffect(() => {
+    selectedImageRef.current = selectedImage
+  }, [selectedImage])
+
+  useEffect(() => {
+    return () => {
+      if (selectedImageRef.current) {
+        URL.revokeObjectURL(selectedImageRef.current.previewUrl)
+      }
+    }
+  }, [])
+
+  function replaceSelectedImage(file: File | null) {
+    if (selectedImage) {
+      URL.revokeObjectURL(selectedImage.previewUrl)
+    }
+
+    setSelectedImage(file ? { file, previewUrl: URL.createObjectURL(file) } : null)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -72,7 +96,7 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
   function handleReset() {
     setBio(authUser?.bio ?? '')
     setDisplayTag(authUser?.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
-    setImageFile(null)
+    replaceSelectedImage(null)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -104,7 +128,7 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
         setDisplayTag(me.data.displayTag ?? DEFAULT_USER_DISPLAY_TAG)
       }
 
-      setImageFile(null)
+      replaceSelectedImage(null)
       onSaved()
     } catch {
       // apiClient already surfaces errors via toast
@@ -114,23 +138,7 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
   }
 
   const initials = initialsFromUsername(username || authUser?.username || '')
-  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(
-    authUser?.profileImageUrl ?? null,
-  )
-
-  useEffect(() => {
-    if (!imageFile) {
-      setPreviewImageUrl(authUser?.profileImageUrl ?? null)
-      return
-    }
-
-    const objectUrl = URL.createObjectURL(imageFile)
-    setPreviewImageUrl(objectUrl)
-
-    return () => {
-      URL.revokeObjectURL(objectUrl)
-    }
-  }, [imageFile, authUser?.profileImageUrl])
+  const previewImageUrl = selectedImage?.previewUrl ?? authUser?.profileImageUrl ?? null
   const safePreviewImageUrl = toSafeImageUrl(previewImageUrl)
 
   if (isLoading) {
@@ -187,14 +195,14 @@ export function ProfileEditForm({ onSaved }: ProfileEditFormProps) {
                 type="file"
                 onChange={(event) => {
                   const file = event.target.files?.[0] ?? null
-                  setImageFile(file)
+                  replaceSelectedImage(file)
                 }}
               />
             </label>
             <button
               type="button"
               onClick={() => {
-                setImageFile(null)
+                replaceSelectedImage(null)
               }}
               className="cursor-pointer px-space-md py-space-xs font-label text-label-md tracking-wider text-on-surface-variant uppercase transition-colors hover:text-error"
             >

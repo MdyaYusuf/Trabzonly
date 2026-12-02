@@ -1,5 +1,5 @@
 import type { FixtureResponseDto, MatchWeekSlotResponseDto } from '../matchWeekTypes'
-import type { BuilderSlotId, FormationSlot } from '@/features/squads/utils/squadBuilderTypes'
+import type { FormationSlot } from '@/features/squads/utils/squadBuilderTypes'
 import { getFormationConfig, normalizeFormationId } from '@/features/squads/utils/squadBuilderConfig'
 
 const GRADIENTS = [

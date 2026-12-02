@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useAppSelector } from '@/core/store/hooks'
@@ -168,19 +168,13 @@ export function SquadDetailRatingBar({
   const [isSaving, setIsSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
-    if (currentUserScore != null) {
-      setSelectedScore(toRatingScore(currentUserScore))
-      return
-    }
+  const scoreSyncKey = `${squadId}|${currentUserScore ?? ''}|${isAuthenticated}`
+  const [prevScoreSyncKey, setPrevScoreSyncKey] = useState(scoreSyncKey)
 
-    if (!isAuthenticated) {
-      setSelectedScore(null)
-      return
-    }
-
-    setSelectedScore(null)
-  }, [squadId, currentUserScore, isAuthenticated])
+  if (prevScoreSyncKey !== scoreSyncKey) {
+    setPrevScoreSyncKey(scoreSyncKey)
+    setSelectedScore(toRatingScore(currentUserScore))
+  }
 
   async function handleRate(score: RatingScore) {
     if (isSaving) {

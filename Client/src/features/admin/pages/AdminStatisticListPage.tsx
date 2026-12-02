@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
+  getMaxListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import playerService from '@/features/players/playerService'
@@ -9,7 +11,6 @@ import playerStatsService from '@/features/stats/playerStatsService'
 import { AdminStatisticDeleteModal } from '../components/AdminStatisticDeleteModal'
 import { AdminStatisticListFilters } from '../components/AdminStatisticListFilters'
 import { AdminStatisticListHeader } from '../components/AdminStatisticListHeader'
-import { AdminStatisticPagination } from '../components/AdminStatisticPagination'
 import { AdminStatisticTable } from '../components/AdminStatisticTable'
 import { formatAdminPlayerOptionLabel } from '../utils/formatAdminPlayerOptionLabel'
 import { mapPlayerStatsResponseToListRow } from '../utils/adminStatisticDraftUtils'
@@ -233,6 +234,9 @@ export function AdminStatisticListPage() {
     setDeletingId(null)
   }
 
+  const totalPages = getMaxListPage(totalCount, pageSize)
+  const currentPage = Math.min(page, totalPages)
+
   return (
     <div className="flex flex-col">
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
@@ -269,11 +273,13 @@ export function AdminStatisticListPage() {
         )}
 
         {!isLoading && totalCount > 0 ? (
-          <AdminStatisticPagination
-            page={page}
-            pageSize={pageSize}
-            total={totalCount}
+          <ListPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            itemLabel="İstatistik"
             onPageChange={setPage}
+            pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
         ) : null}

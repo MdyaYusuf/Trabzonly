@@ -114,14 +114,16 @@ export function TakeQuizPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const startedAtRef = useRef(Date.now())
+  const startedAtRef = useRef(0)
   const resolveLockRef = useRef(false)
   const finishedRef = useRef(false)
   const selectedAnswersRef = useRef<Record<number, number>>({})
   const feedbackByQuestionRef = useRef<Record<number, TakeQuestionFeedback>>({})
 
-  selectedAnswersRef.current = selectedAnswers
-  feedbackByQuestionRef.current = feedbackByQuestion
+  useEffect(() => {
+    selectedAnswersRef.current = selectedAnswers
+    feedbackByQuestionRef.current = feedbackByQuestion
+  }, [selectedAnswers, feedbackByQuestion])
 
   const authNoticeShownRef = useRef(false)
 
@@ -189,15 +191,18 @@ export function TakeQuizPage() {
 
   const question = quiz?.questions[currentIndex] ?? null
 
-  useEffect(() => {
-    if (!question) {
-      return
-    }
+  const questionId = question?.id ?? null
+  const [shuffledQuestionId, setShuffledQuestionId] = useState<number | null>(null)
 
-    resolveLockRef.current = false
+  if (question && shuffledQuestionId !== question.id) {
+    setShuffledQuestionId(question.id)
     setPhase('answering')
     setShuffledOptions(shuffleInPlace([...question.answers]))
-  }, [question?.id])
+  }
+
+  useEffect(() => {
+    resolveLockRef.current = false
+  }, [questionId])
 
   async function resolveAnswer(answerId: number | null) {
     if (!quiz || !question || resolveLockRef.current || finishedRef.current) {
@@ -246,7 +251,10 @@ export function TakeQuizPage() {
   }
 
   const resolveAnswerRef = useRef(resolveAnswer)
-  resolveAnswerRef.current = resolveAnswer
+
+  useEffect(() => {
+    resolveAnswerRef.current = resolveAnswer
+  })
 
   async function submitAndFinish(finalAnswers: Record<number, number>) {
     if (!quiz || finishedRef.current || isSubmitting) {

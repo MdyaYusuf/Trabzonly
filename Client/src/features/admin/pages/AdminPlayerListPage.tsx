@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import {
   clampRequestedListPage,
+  getMaxListPage,
   shouldSkipListFetch,
 } from '@/core/utils/listPagination'
 import playerService from '@/features/players/playerService'
@@ -8,7 +10,6 @@ import { PlayerCategory } from '@/features/players/playerTypes'
 import { AdminPlayerDeleteModal } from '../components/AdminPlayerDeleteModal'
 import { AdminPlayerListFilters } from '../components/AdminPlayerListFilters'
 import { AdminPlayerListHeader } from '../components/AdminPlayerListHeader'
-import { AdminPlayerPagination } from '../components/AdminPlayerPagination'
 import { AdminPlayerTable } from '../components/AdminPlayerTable'
 import { mapPlayerResponseToListRow } from '../utils/adminPlayerDraftUtils'
 import {
@@ -30,6 +31,10 @@ type AdminPlayerListPageProps = {
 export function AdminPlayerListPage({
   category = PlayerCategory.Current,
 }: AdminPlayerListPageProps) {
+  return <AdminPlayerListPageContent key={category} category={category} />
+}
+
+function AdminPlayerListPageContent({ category }: Required<AdminPlayerListPageProps>) {
   const module = getAdminPlayerModule(category)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -53,14 +58,6 @@ export function AdminPlayerListPage({
       window.clearTimeout(timer)
     }
   }, [search])
-
-  useEffect(() => {
-    setSearch('')
-    setDebouncedSearch('')
-    setStatusFilter('all')
-    setPositionFilter('all')
-    setPage(1)
-  }, [category])
 
   const listFiltersKey = `${category}|${debouncedSearch}|${statusFilter}|${positionFilter}|${pageSize}`
   const prevListFiltersKeyRef = useRef(listFiltersKey)
@@ -175,6 +172,9 @@ export function AdminPlayerListPage({
     setDeletingId(null)
   }
 
+  const totalPages = getMaxListPage(totalCount, pageSize)
+  const currentPage = Math.min(page, totalPages)
+
   return (
     <div className="flex flex-col">
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
@@ -211,11 +211,13 @@ export function AdminPlayerListPage({
         )}
 
         {!isLoading && totalCount > 0 ? (
-          <AdminPlayerPagination
-            page={page}
-            pageSize={pageSize}
-            total={totalCount}
+          <ListPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            itemLabel="Oyuncu"
             onPageChange={setPage}
+            pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
         ) : null}

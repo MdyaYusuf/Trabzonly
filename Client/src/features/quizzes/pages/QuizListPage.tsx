@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ListPagination } from '@/core/components/ListPagination'
 import { PageBreadcrumbHome } from '@/core/components/PageBreadcrumbHome'
 import { scrollListToTop } from '@/core/utils/scrollListToTop'
 import { QuizCard } from '../components/QuizCard'
@@ -7,7 +8,6 @@ import {
   type QuizListCategoryFilter,
 } from '../components/QuizListFilters'
 import { QuizListHero } from '../components/QuizListHero'
-import { QuizListPagination } from '../components/QuizListPagination'
 import { QuizListSidebar } from '../components/QuizListSidebar'
 import quizCategoryService from '../quizCategoryService'
 import quizService from '../quizService'
@@ -153,13 +153,13 @@ export function QuizListPage() {
                 <div className="flex items-center gap-space-xs">
                   <span className="h-3 w-3 bg-primary" />
                   <h2 className="font-headline text-headline-md font-extrabold text-primary uppercase">
-                    TÜM TRABZONSPOR TESTLERİ
+                    TÜM TRABZONSPOR QUİZLERİ
                   </h2>
                 </div>
                 <span className="font-label text-label-md text-on-surface-variant uppercase">
                   {isLoading
                     ? 'Yükleniyor...'
-                    : `${pageQuizzes.length} / ${filteredQuizzes.length} TEST GÖSTERİLİYOR`}
+                    : `${pageQuizzes.length} / ${filteredQuizzes.length} QUİZ GÖSTERİLİYOR`}
                 </span>
               </div>
 
@@ -184,9 +184,11 @@ export function QuizListPage() {
               ) : null}
 
               {!isLoading && filteredQuizzes.length > PAGE_SIZE ? (
-                <QuizListPagination
+                <ListPagination
                   currentPage={currentPage}
                   totalPages={totalPages}
+                  totalCount={filteredQuizzes.length}
+                  itemLabel="Quiz"
                   onPageChange={handlePageChange}
                 />
               ) : null}

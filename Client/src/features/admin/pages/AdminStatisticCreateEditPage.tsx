@@ -29,6 +29,8 @@ export function AdminStatisticCreateEditPage({
   const { statisticId } = useParams<{ statisticId: string }>()
   const navigate = useNavigate()
   const mode = modeProp ?? (statisticId ? 'edit' : 'create')
+  const editId = mode === 'edit' && statisticId ? Number(statisticId) : null
+  const hasInvalidEditId = editId !== null && (!Number.isFinite(editId) || editId <= 0)
 
   const [draft, setDraft] = useState<AdminStatisticFormDraft>(createEmptyAdminStatisticFormDraft)
   const [players, setPlayers] = useState<AdminStatisticPlayerOption[]>([])
@@ -115,18 +117,11 @@ export function AdminStatisticCreateEditPage({
   }, [mode])
 
   useEffect(() => {
-    if (mode !== 'edit' || !statisticId) {
+    if (editId === null || hasInvalidEditId) {
       return
     }
 
-    const id = Number(statisticId)
-
-    if (!Number.isFinite(id) || id <= 0) {
-      setFormError('Geçersiz istatistik kimliği.')
-      setIsLoading(false)
-      return
-    }
-
+    const id = editId
     let cancelled = false
 
     async function loadStatistic() {
@@ -159,7 +154,7 @@ export function AdminStatisticCreateEditPage({
     return () => {
       cancelled = true
     }
-  }, [mode, statisticId])
+  }, [editId, hasInvalidEditId])
 
   function updateField<K extends keyof AdminStatisticFormDraft>(
     key: K,
@@ -292,7 +287,9 @@ export function AdminStatisticCreateEditPage({
     </div>
   )
 
-  if (isLoading) {
+  const visibleFormError = hasInvalidEditId ? 'Geçersiz istatistik kimliği.' : formError
+
+  if (isLoading && !hasInvalidEditId) {
     return (
       <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-space-lg px-4 py-space-lg sm:px-6 lg:px-12">
         <p className="font-body py-space-xl text-center text-body-md text-on-surface-variant">
@@ -316,9 +313,9 @@ export function AdminStatisticCreateEditPage({
           {actionButtons}
         </header>
 
-        {formError ? (
+        {visibleFormError ? (
           <p className="font-body border border-error/40 bg-error-container px-space-md py-space-sm text-body-md text-on-error-container">
-            {formError}
+            {visibleFormError}
           </p>
         ) : null}
 

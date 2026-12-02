@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAppSelector } from '@/core/store/hooks'
 import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 import { DEFAULT_USER_DISPLAY_TAG } from '../utils/userDisplayTags'
-import { publicProfilePath } from './UserProfileLink'
+import { publicProfilePath } from '../utils/publicProfilePath'
 
 type ProfileSettingsHeroProps = {
   onLogout: () => void

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
-import { publicProfilePath } from '@/features/users/components/UserProfileLink'
+import { publicProfilePath } from '@/features/users/utils/publicProfilePath'
 import userService from '../../users/userService'
 import type { UserPreviewDto } from '../../users/userTypes'
 import { forumPrinciples } from '../utils/postsFeedTypes'

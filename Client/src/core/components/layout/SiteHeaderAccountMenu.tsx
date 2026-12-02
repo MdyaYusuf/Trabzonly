@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { authService } from '@/features/auth/authService'
 import { useAppSelector } from '@/core/store/hooks'
-import { publicProfilePath } from '@/features/users/components/UserProfileLink'
+import { publicProfilePath } from '@/features/users/utils/publicProfilePath'
 import { toSafeImageUrl } from '@/core/utils/safeImageUrl'
 
 type SiteHeaderAccountMenuProps = {

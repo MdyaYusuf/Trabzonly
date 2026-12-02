@@ -146,7 +146,7 @@ export function PlayerDetailPage() {
           <div className="flex flex-col gap-space-xl lg:col-span-8">
             <PlayerSeasonStatsSection player={player} />
             {player.category === PlayerCategory.Legend ? null : (
-              <PlayerInjurySection playerId={player.id} />
+              <PlayerInjurySection key={player.id} playerId={player.id} />
             )}
             <PlayerCommentsSection playerId={player.id} playerName={player.name} />
           </div>

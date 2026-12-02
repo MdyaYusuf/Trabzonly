@@ -52,6 +52,7 @@ public class AuthenticationService(
       cancellationToken: cancellationToken);
 
     _authBusinessRules.UserCredentialsMustMatch(user, request.Password);
+    _authBusinessRules.UserEmailMustBeConfirmed(user);
 
     string rawRefreshToken = GenerateSecureToken();
     user!.RefreshToken = HashingHelper.HashRefreshToken(rawRefreshToken);
