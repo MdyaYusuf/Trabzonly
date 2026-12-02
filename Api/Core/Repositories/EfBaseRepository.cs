@@ -78,12 +78,11 @@ public class EfBaseRepository<TContext, TEntity, TId> : IRepository<TEntity, TId
 
     var totalCount = await query.CountAsync(cancellationToken);
 
-    if (orderBy != null)
-    {
-      query = orderBy(query);
-    }
+    IOrderedQueryable<TEntity> orderedQuery = orderBy != null
+      ? orderBy(query)
+      : query.OrderBy(entity => entity.Id);
 
-    var items = await query
+    var items = await orderedQuery
       .Skip((currentPage - 1) * pageSize)
       .Take(pageSize)
       .ToListAsync(cancellationToken);

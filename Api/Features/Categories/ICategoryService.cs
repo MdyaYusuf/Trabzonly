@@ -16,6 +16,7 @@ public interface ICategoryService
 
   Task<ReturnModel<List<CategoryAdminListItemDto>>> GetAdminListAsync(
     CategoryAdminListQueryRequest query,
+    string userRole,
     CancellationToken cancellationToken = default);
 
   Task<ReturnModel<CategoryResponseDto>> GetByIdAsync(
@@ -25,13 +26,16 @@ public interface ICategoryService
 
   Task<ReturnModel<CategoryResponseDto>> AddAsync(
     CreateCategoryRequest request,
+    string userRole,
     CancellationToken cancellationToken = default);
 
   Task<ReturnModel<NoData>> UpdateAsync(
     UpdateCategoryRequest request,
+    string userRole,
     CancellationToken cancellationToken = default);
 
   Task<ReturnModel<NoData>> RemoveAsync(
     int id,
+    string userRole,
     CancellationToken cancellationToken = default);
 }

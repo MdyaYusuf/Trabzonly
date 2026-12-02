@@ -3,6 +3,8 @@ using Api.Core.Repositories;
 
 namespace Api.Features.Quizzes;
 
+public record QuizListRow(QuizListItemDto Item, DateTimeOffset CreatedDate);
+
 public interface IQuizRepository : IRepository<Quiz, int>
 {
   Task<(List<QuizAdminListItemDto> Items, int TotalCount)> GetAdminListAsync(
@@ -12,19 +14,17 @@ public interface IQuizRepository : IRepository<Quiz, int>
     int pageSize = 10,
     CancellationToken cancellationToken = default);
 
-  Task<List<Quiz>> GetMostTakenQuizzesAsync(
-    int count,
-    Func<IQueryable<Quiz>, IQueryable<Quiz>>? include = null,
-    bool enableTracking = false,
-    bool withDeleted = false,
+  Task<List<QuizListItemDto>> GetActiveListItemsAsync(
+    Expression<Func<Quiz, bool>> filter,
     CancellationToken cancellationToken = default);
 
-  Task<List<Quiz>> GetRecentQuizzesAsync(
+  Task<List<QuizListItemDto>> GetMostTakenListItemsAsync(
     int count,
-    DateTimeOffset? lastDateCursor = null,
-    int? lastIdCursor = null,
-    Func<IQueryable<Quiz>, IQueryable<Quiz>>? include = null,
-    bool enableTracking = false,
-    bool withDeleted = false,
+    CancellationToken cancellationToken = default);
+
+  Task<List<QuizListRow>> GetRecentListRowsAsync(
+    int count,
+    DateTimeOffset? lastDateCursor,
+    int? lastIdCursor,
     CancellationToken cancellationToken = default);
 }

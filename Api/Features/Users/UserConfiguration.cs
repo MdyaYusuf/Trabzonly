@@ -84,6 +84,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     builder.HasIndex(u => u.Email)
       .IsUnique();
 
+    builder.HasIndex(u => u.RefreshToken)
+      .HasFilter("[RefreshToken] IS NOT NULL");
+
     builder.HasOne(u => u.Role)
       .WithMany(r => r.Users)
       .HasForeignKey(u => u.RoleId)

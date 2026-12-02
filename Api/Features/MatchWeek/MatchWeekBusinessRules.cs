@@ -185,14 +185,21 @@ public class MatchWeekBusinessRules(
     IReadOnlyList<MatchWeekSlotRequest> slots,
     CancellationToken cancellationToken = default)
   {
+    List<int> playerIds = slots
+      .Select(s => s.PlayerId)
+      .Distinct()
+      .ToList();
+
+    List<Player> players = await _playerRepository.GetAllAsync(
+      filter: p => playerIds.Contains(p.Id),
+      enableTracking: false,
+      cancellationToken: cancellationToken);
+
+    Dictionary<int, Player> playersById = players.ToDictionary(p => p.Id);
+
     foreach (MatchWeekSlotRequest slot in slots)
     {
-      Player? player = await _playerRepository.GetByIdAsync(
-        slot.PlayerId,
-        enableTracking: false,
-        cancellationToken: cancellationToken);
-
-      if (player == null)
+      if (!playersById.TryGetValue(slot.PlayerId, out Player? player))
       {
         throw new NotFoundException($"{slot.PlayerId} numaralı oyuncu bulunamadı.");
       }

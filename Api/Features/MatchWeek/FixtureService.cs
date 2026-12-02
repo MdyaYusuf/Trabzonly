@@ -2,6 +2,7 @@ using Api.Core.Repositories;
 using Api.Core.Responses;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.MatchWeek;
 
@@ -11,9 +12,15 @@ public class FixtureService(
   StandingsSettler _standingsSettler,
   ILeagueStandingRepository _leagueStandingRepository,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<UpdateFixtureRequest> _updateValidator,
   IValidator<UpdateFixtureWeekRequest> _updateWeekValidator) : IFixtureService
 {
+  private static readonly TimeSpan FixtureWeekCacheDuration = TimeSpan.FromMinutes(5);
+
+  private static string GetWeekCacheKey(int seasonId, int weekNumber) =>
+    $"matchweek:fixtures:{seasonId}:{weekNumber}";
+
   public async Task<ReturnModel<FixtureWeekResponseDto>> GetWeekAsync(
     int? seasonId,
     int weekNumber,
@@ -25,24 +32,33 @@ public class FixtureService(
       seasonId,
       cancellationToken);
 
-    List<Fixture> fixtures = await _fixtureRepository.GetAllAsync(
-      filter: f => f.SeasonId == resolvedSeasonId && f.WeekNumber == weekNumber,
-      include: FixtureBusinessRules.WithClubsInclude(),
-      orderBy: query => query
-        .OrderBy(f => f.Kickoff == null)
-        .ThenBy(f => f.Kickoff)
-        .ThenBy(f => f.Id),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    string cacheKey = GetWeekCacheKey(resolvedSeasonId, weekNumber);
+
+    if (!_memoryCache.TryGetValue(cacheKey, out FixtureWeekResponseDto? response) || response == null)
+    {
+      List<Fixture> fixtures = await _fixtureRepository.GetAllAsync(
+        filter: f => f.SeasonId == resolvedSeasonId && f.WeekNumber == weekNumber,
+        include: FixtureBusinessRules.WithClubsInclude(),
+        orderBy: query => query
+          .OrderBy(f => f.Kickoff == null)
+          .ThenBy(f => f.Kickoff)
+          .ThenBy(f => f.Id),
+        enableTracking: false,
+        cancellationToken: cancellationToken);
+
+      response = new FixtureWeekResponseDto(
+        resolvedSeasonId,
+        weekNumber,
+        fixtures.Select(MapToResponse).ToList());
+
+      _memoryCache.Set(cacheKey, response, FixtureWeekCacheDuration);
+    }
 
     return new ReturnModel<FixtureWeekResponseDto>()
     {
       Success = true,
       Message = "Hafta fikstürü başarılı bir şekilde getirildi.",
-      Data = new FixtureWeekResponseDto(
-        resolvedSeasonId,
-        weekNumber,
-        fixtures.Select(MapToResponse).ToList()),
+      Data = response,
       StatusCode = 200
     };
   }
@@ -82,7 +98,10 @@ public class FixtureService(
     if (scoresChanged)
     {
       await _standingsSettler.RebuildForSeasonAsync(fixture.SeasonId, cancellationToken);
+      _memoryCache.Remove(LeagueStandingService.GetCacheKey(fixture.SeasonId));
     }
+
+    _memoryCache.Remove(GetWeekCacheKey(fixture.SeasonId, fixture.WeekNumber));
 
     return new ReturnModel<FixtureResponseDto>()
     {
@@ -147,7 +166,10 @@ public class FixtureService(
     if (scoresChanged)
     {
       await _standingsSettler.RebuildForSeasonAsync(request.SeasonId, cancellationToken);
+      _memoryCache.Remove(LeagueStandingService.GetCacheKey(request.SeasonId));
     }
+
+    _memoryCache.Remove(GetWeekCacheKey(request.SeasonId, request.WeekNumber));
 
     List<Fixture> refreshed = await _fixtureRepository.GetAllAsync(
       filter: f => f.SeasonId == request.SeasonId && f.WeekNumber == request.WeekNumber,
@@ -183,6 +205,7 @@ public class FixtureService(
       cancellationToken);
 
     await _standingsSettler.RebuildForSeasonAsync(resolvedSeasonId, cancellationToken);
+    _memoryCache.Remove(LeagueStandingService.GetCacheKey(resolvedSeasonId));
 
     List<LeagueStanding> standings = await _leagueStandingRepository.GetAllAsync(
       filter: s => s.SeasonId == resolvedSeasonId,

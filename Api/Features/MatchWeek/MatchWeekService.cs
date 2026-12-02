@@ -2,6 +2,7 @@ using Api.Core.Repositories;
 using Api.Core.Responses;
 using Api.Features.Seasons;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features.MatchWeek;
 
@@ -130,34 +131,38 @@ public class MatchWeekService(
 
     _businessRules.PlayerMustBeOnBoard(matchWeek, playerId);
 
-    MatchWeekPlayerRating? existingRating = await _matchWeekPlayerRatingRepository.GetAsync(
-      predicate: r =>
-        r.MatchWeekId == matchWeek.Id &&
-        r.PlayerId == playerId &&
-        r.UserId == currentUserId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
-
-    if (existingRating == null)
+    await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
     {
-      await _matchWeekPlayerRatingRepository.AddAsync(
-        new MatchWeekPlayerRating
-        {
-          MatchWeekId = matchWeek.Id,
-          PlayerId = playerId,
-          UserId = currentUserId,
-          Score = request.Score
-        },
-        cancellationToken);
-    }
-    else
-    {
-      existingRating.Score = request.Score;
-      existingRating.UpdatedDate = DateTimeOffset.UtcNow;
-      _matchWeekPlayerRatingRepository.Update(existingRating);
-    }
+      MatchWeekPlayerRating? existingRating = await _matchWeekPlayerRatingRepository.GetAsync(
+        predicate: r =>
+          r.MatchWeekId == matchWeek.Id &&
+          r.PlayerId == playerId &&
+          r.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      if (existingRating == null)
+      {
+        await _matchWeekPlayerRatingRepository.AddAsync(
+          new MatchWeekPlayerRating
+          {
+            MatchWeekId = matchWeek.Id,
+            PlayerId = playerId,
+            UserId = currentUserId,
+            Score = request.Score
+          },
+          ct);
+      }
+      else
+      {
+        existingRating.Score = request.Score;
+        existingRating.UpdatedDate = DateTimeOffset.UtcNow;
+        _matchWeekPlayerRatingRepository.Update(existingRating);
+      }
+
+      await _unitOfWork.SaveChangesAsync(ct);
+      return true;
+    }, cancellationToken);
 
     PlayerRatingStats stats = await BuildPlayerRatingStatsAsync(
       matchWeek.Id,
@@ -293,25 +298,41 @@ public class MatchWeekService(
       return result;
     }
 
-    List<MatchWeekPlayerRating> ratings = await _matchWeekPlayerRatingRepository.GetAllAsync(
-      filter: r => r.MatchWeekId == matchWeekId && boardPlayerIds.Contains(r.PlayerId),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    foreach (IGrouping<int, MatchWeekPlayerRating> group in ratings.GroupBy(r => r.PlayerId))
-    {
-      List<decimal> scores = group.Select(r => r.Score).ToList();
-      decimal average = Math.Round(scores.Average(), 1, MidpointRounding.AwayFromZero);
-      decimal? currentUserScore = null;
-
-      if (currentUserId.HasValue)
+    var aggregatedRatings = await _matchWeekPlayerRatingRepository
+      .Query(enableTracking: false)
+      .Where(r => r.MatchWeekId == matchWeekId && boardPlayerIds.Contains(r.PlayerId))
+      .GroupBy(r => r.PlayerId)
+      .Select(g => new
       {
-        currentUserScore = group
-          .FirstOrDefault(r => r.UserId == currentUserId.Value)
-          ?.Score;
-      }
+        PlayerId = g.Key,
+        Count = g.Count(),
+        Average = g.Average(r => r.Score)
+      })
+      .ToListAsync(cancellationToken);
 
-      result[group.Key] = new PlayerRatingStats(average, scores.Count, currentUserScore);
+    Dictionary<int, decimal> currentUserScores = new();
+
+    if (currentUserId.HasValue)
+    {
+      Guid userId = currentUserId.Value;
+
+      currentUserScores = await _matchWeekPlayerRatingRepository
+        .Query(enableTracking: false)
+        .Where(r =>
+          r.MatchWeekId == matchWeekId &&
+          r.UserId == userId &&
+          boardPlayerIds.Contains(r.PlayerId))
+        .ToDictionaryAsync(r => r.PlayerId, r => r.Score, cancellationToken);
+    }
+
+    foreach (var entry in aggregatedRatings)
+    {
+      decimal average = Math.Round(entry.Average, 1, MidpointRounding.AwayFromZero);
+      decimal? currentUserScore = currentUserScores.TryGetValue(entry.PlayerId, out decimal userScore)
+        ? userScore
+        : null;
+
+      result[entry.PlayerId] = new PlayerRatingStats(average, entry.Count, currentUserScore);
     }
 
     return result;

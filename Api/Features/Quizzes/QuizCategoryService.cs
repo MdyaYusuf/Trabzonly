@@ -1,6 +1,7 @@
 using Api.Core.Repositories;
 using Api.Core.Responses;
 using FluentValidation;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Quizzes;
 
@@ -10,23 +11,33 @@ public class QuizCategoryService(
   QuizCategoryBusinessRules _businessRules,
   QuizBusinessRules _quizBusinessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<CreateQuizCategoryRequest> _createValidator,
   IValidator<UpdateQuizCategoryRequest> _updateValidator) : IQuizCategoryService
 {
+  private const string ActiveCategoriesCacheKey = "quiz-categories:active";
+  private static readonly TimeSpan ActiveCategoriesCacheDuration = TimeSpan.FromMinutes(5);
+
   public async Task<ReturnModel<List<QuizCategoryResponseDto>>> GetActiveAsync(
     CancellationToken cancellationToken = default)
   {
-    List<QuizCategory> categories = await _quizCategoryRepository.GetAllAsync(
-      filter: c => c.IsActive,
-      orderBy: query => query.OrderBy(c => c.Name),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    if (!_memoryCache.TryGetValue(ActiveCategoriesCacheKey, out List<QuizCategoryResponseDto>? response) || response == null)
+    {
+      List<QuizCategory> categories = await _quizCategoryRepository.GetAllAsync(
+        filter: c => c.IsActive,
+        orderBy: query => query.OrderBy(c => c.Name),
+        enableTracking: false,
+        cancellationToken: cancellationToken);
+
+      response = _mapper.EntityToResponseDtoList(categories);
+      _memoryCache.Set(ActiveCategoriesCacheKey, response, ActiveCategoriesCacheDuration);
+    }
 
     return new ReturnModel<List<QuizCategoryResponseDto>>()
     {
       Success = true,
       Message = "Aktif quiz kategorileri başarılı bir şekilde getirildi.",
-      Data = _mapper.EntityToResponseDtoList(categories),
+      Data = response,
       StatusCode = 200
     };
   }
@@ -89,6 +100,7 @@ public class QuizCategoryService(
 
     await _quizCategoryRepository.AddAsync(category, cancellationToken);
     await _unitOfWork.SaveChangesAsync(cancellationToken);
+    _memoryCache.Remove(ActiveCategoriesCacheKey);
 
     return new ReturnModel<CreatedQuizCategoryResponseDto>()
     {
@@ -126,6 +138,7 @@ public class QuizCategoryService(
     _mapper.UpdateEntityFromRequest(request, category);
     _quizCategoryRepository.Update(category);
     await _unitOfWork.SaveChangesAsync(cancellationToken);
+    _memoryCache.Remove(ActiveCategoriesCacheKey);
 
     return new ReturnModel<NoData>()
     {
@@ -151,6 +164,7 @@ public class QuizCategoryService(
 
     _quizCategoryRepository.Delete(category);
     await _unitOfWork.SaveChangesAsync(cancellationToken);
+    _memoryCache.Remove(ActiveCategoriesCacheKey);
 
     return new ReturnModel<NoData>()
     {

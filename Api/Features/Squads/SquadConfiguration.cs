@@ -93,5 +93,8 @@ public class SquadConfiguration : IEntityTypeConfiguration<Squad>
       .WithMany()
       .HasForeignKey(s => s.FreeKickTakerPlayerId)
       .OnDelete(DeleteBehavior.Restrict);
+
+    builder.HasIndex(s => s.CreatedDate);
+    builder.HasIndex(s => new { s.AverageRating, s.RatingCount, s.CreatedDate });
   }
 }

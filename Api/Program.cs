@@ -45,6 +45,7 @@ try
   });
 
   builder.Services.AddHttpContextAccessor();
+  builder.Services.AddMemoryCache();
   builder.Services.AddOpenApi();
   builder.Services.AddProblemDetails();
   builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>();
@@ -189,17 +190,29 @@ try
 
   app.UseStaticFiles();
 
+  const double slowRequestThresholdMs = 1000;
+
   app.UseSerilogRequestLogging(options =>
   {
     options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0} ms";
-    options.GetLevel = (httpContext, _, exception) =>
+    options.GetLevel = (httpContext, elapsedMs, exception) =>
     {
+      if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+      {
+        return LogEventLevel.Debug;
+      }
+
       if (exception != null || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError)
       {
         return LogEventLevel.Error;
       }
 
-      return LogEventLevel.Information;
+      if (httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest || elapsedMs > slowRequestThresholdMs)
+      {
+        return LogEventLevel.Warning;
+      }
+
+      return LogEventLevel.Debug;
     };
   });
 

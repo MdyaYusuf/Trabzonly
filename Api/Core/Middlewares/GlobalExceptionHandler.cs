@@ -3,6 +3,7 @@ using Api.Core.Exceptions;
 using Api.Core.Responses;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Core.Middlewares;
 
@@ -13,8 +14,20 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> _logger) : I
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
   };
 
+  private const int ClientClosedRequestStatusCode = 499;
+
   public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
   {
+    if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+    {
+      _logger.LogDebug("İstek istemci tarafından iptal edildi. Path: {Path}", httpContext.Request.Path);
+      httpContext.Response.StatusCode = ClientClosedRequestStatusCode;
+
+      return true;
+    }
+
+    bool isConflict = exception is DbUpdateConcurrencyException;
+
     var statusCode = exception switch
     {
       NotFoundException => StatusCodes.Status404NotFound,
@@ -22,6 +35,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> _logger) : I
       ForbiddenException => StatusCodes.Status403Forbidden,
       BusinessException => StatusCodes.Status400BadRequest,
       ValidationException => StatusCodes.Status400BadRequest,
+      _ when isConflict => StatusCodes.Status409Conflict,
       _ => StatusCodes.Status500InternalServerError
     };
 
@@ -32,7 +46,6 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> _logger) : I
     else if (exception is not ValidationException)
     {
       _logger.LogWarning(
-        exception,
         "İstek başarısız. StatusCode: {StatusCode}. Path: {Path}",
         statusCode,
         httpContext.Request.Path);
@@ -41,7 +54,12 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> _logger) : I
     var response = new ReturnModel<NoData>
     {
       Success = false,
-      Message = statusCode == 500 ? "Sistem kaynaklı bir hata oluştu." : exception.Message,
+      Message = statusCode switch
+      {
+        StatusCodes.Status500InternalServerError => "Sistem kaynaklı bir hata oluştu.",
+        StatusCodes.Status409Conflict => "Bu işlem eşzamanlı bir çakışma nedeniyle tamamlanamadı. Lütfen tekrar deneyin.",
+        _ => exception.Message
+      },
       StatusCode = statusCode
     };
 

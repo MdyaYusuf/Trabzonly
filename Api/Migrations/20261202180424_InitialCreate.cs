@@ -1020,19 +1020,19 @@ namespace Trabzonly.Api.Migrations
                 column: "ParentCommentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Comments_PlayerId",
+                name: "IX_Comments_PlayerId_ParentCommentId_IsApproved_CreatedDate",
                 table: "Comments",
-                column: "PlayerId");
+                columns: new[] { "PlayerId", "ParentCommentId", "IsApproved", "CreatedDate" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_Comments_PostId",
+                name: "IX_Comments_PostId_ParentCommentId_IsApproved_CreatedDate",
                 table: "Comments",
-                column: "PostId");
+                columns: new[] { "PostId", "ParentCommentId", "IsApproved", "CreatedDate" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_Comments_SquadId",
+                name: "IX_Comments_SquadId_ParentCommentId_IsApproved_CreatedDate",
                 table: "Comments",
-                column: "SquadId");
+                columns: new[] { "SquadId", "ParentCommentId", "IsApproved", "CreatedDate" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Comments_UserId",
@@ -1193,6 +1193,11 @@ namespace Trabzonly.Api.Migrations
                 column: "PollId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Polls_IsActive_PlayerId_PostId",
+                table: "Polls",
+                columns: new[] { "IsActive", "PlayerId", "PostId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Polls_PlayerId_IsActive",
                 table: "Polls",
                 columns: new[] { "PlayerId", "IsActive" });
@@ -1262,6 +1267,16 @@ namespace Trabzonly.Api.Migrations
                 column: "CommentCount");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Posts_IsActive_CreatedDate",
+                table: "Posts",
+                columns: new[] { "IsActive", "CreatedDate" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Posts_IsActive_LikeCount",
+                table: "Posts",
+                columns: new[] { "IsActive", "LikeCount" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Posts_UserId",
                 table: "Posts",
                 column: "UserId");
@@ -1288,6 +1303,11 @@ namespace Trabzonly.Api.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_Seasons_IsActive",
+                table: "Seasons",
+                column: "IsActive");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_SquadRatings_SquadId",
                 table: "SquadRatings",
                 column: "SquadId");
@@ -1299,6 +1319,11 @@ namespace Trabzonly.Api.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_Squads_AverageRating_RatingCount_CreatedDate",
+                table: "Squads",
+                columns: new[] { "AverageRating", "RatingCount", "CreatedDate" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Squads_CaptainPlayerId",
                 table: "Squads",
                 column: "CaptainPlayerId");
@@ -1307,6 +1332,11 @@ namespace Trabzonly.Api.Migrations
                 name: "IX_Squads_CornerTakerPlayerId",
                 table: "Squads",
                 column: "CornerTakerPlayerId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Squads_CreatedDate",
+                table: "Squads",
+                column: "CreatedDate");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Squads_FreeKickTakerPlayerId",
@@ -1366,6 +1396,12 @@ namespace Trabzonly.Api.Migrations
                 table: "Users",
                 column: "Email",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Users_RefreshToken",
+                table: "Users",
+                column: "RefreshToken",
+                filter: "[RefreshToken] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_RoleId",

@@ -4,6 +4,7 @@ using Api.Core.Responses;
 using Api.Features.Users;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Squads;
 
@@ -15,10 +16,12 @@ public class SquadService(
   SquadMapper _mapper,
   SquadBusinessRules _businessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<CreateSquadRequest> _createValidator,
   IValidator<UpdateSquadRequest> _updateValidator,
   IValidator<RateSquadRequest> _rateValidator) : ISquadService
 {
+  private static readonly TimeSpan TopRatedCacheDuration = TimeSpan.FromSeconds(60);
   private static readonly Func<IQueryable<Squad>, IQueryable<Squad>> DefaultPreviewInclude =
     query => query
       .Include(s => s.User)
@@ -47,17 +50,24 @@ public class SquadService(
     bool withDeleted = false,
     CancellationToken cancellationToken = default)
   {
-    var (squads, totalCount) = await _squadRepository.GetPagedListAsync(
-      pageNumber,
-      pageSize,
-      filter,
-      include: include ?? DefaultPreviewInclude,
-      orderBy: orderBy ?? (query => query.OrderByDescending(s => s.CreatedDate)),
-      enableTracking,
-      withDeleted,
-      cancellationToken);
+    IQueryable<Squad> query = _squadRepository.Query(enableTracking, withDeleted);
 
-    List<SquadPreviewDto> responseDtos = _mapper.EntityToPreviewDtoList(squads);
+    if (filter != null)
+    {
+      query = query.Where(filter);
+    }
+
+    int totalCount = await query.CountAsync(cancellationToken);
+
+    IOrderedQueryable<Squad> orderedQuery = orderBy != null
+      ? orderBy(query)
+      : query.OrderByDescending(s => s.CreatedDate);
+
+    IQueryable<Squad> pageQuery = orderedQuery
+      .Skip((pageNumber - 1) * pageSize)
+      .Take(pageSize);
+
+    List<SquadPreviewDto> responseDtos = await ProjectPreviewDtosAsync(pageQuery, cancellationToken);
     var pagedResponse = new PagedResponse<SquadPreviewDto>(responseDtos, totalCount, pageNumber, pageSize);
 
     return new ReturnModel<PagedResponse<SquadPreviewDto>>()
@@ -95,12 +105,16 @@ public class SquadService(
     Squad squad = await _businessRules.GetSquadIfExistAsync(
       id,
       include: include ?? DefaultDetailInclude,
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken);
 
+    await _squadRepository.Query()
+      .Where(s => s.Id == id)
+      .ExecuteUpdateAsync(
+        setters => setters.SetProperty(s => s.ViewCount, s => s.ViewCount + 1),
+        cancellationToken);
+
     squad.ViewCount++;
-    _squadRepository.Update(squad);
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
 
     decimal? currentUserScore = null;
     bool isAuthorFollowedByCurrentUser = false;
@@ -180,14 +194,32 @@ public class SquadService(
     bool withDeleted = false,
     CancellationToken cancellationToken = default)
   {
-    List<Squad> squads = await _squadRepository.GetTopRatedSquadsAsync(
-      count,
-      include: include ?? DefaultPreviewInclude,
-      enableTracking,
-      withDeleted,
-      cancellationToken);
+    bool canCache = include == null && !enableTracking && !withDeleted;
+    string cacheKey = $"squads:top-rated:{count}";
 
-    List<SquadPreviewDto> response = _mapper.EntityToPreviewDtoList(squads);
+    if (canCache && _memoryCache.TryGetValue(cacheKey, out List<SquadPreviewDto>? cached) && cached != null)
+    {
+      return new ReturnModel<List<SquadPreviewDto>>()
+      {
+        Success = true,
+        Message = "En yüksek puanlı kadrolar başarılı bir şekilde getirildi.",
+        Data = cached,
+        StatusCode = 200
+      };
+    }
+
+    IQueryable<Squad> topQuery = _squadRepository.Query(enableTracking, withDeleted)
+      .OrderByDescending(s => s.AverageRating)
+      .ThenByDescending(s => s.RatingCount)
+      .ThenByDescending(s => s.CreatedDate)
+      .Take(count);
+
+    List<SquadPreviewDto> response = await ProjectPreviewDtosAsync(topQuery, cancellationToken);
+
+    if (canCache)
+    {
+      _memoryCache.Set(cacheKey, response, TopRatedCacheDuration);
+    }
 
     return new ReturnModel<List<SquadPreviewDto>>()
     {
@@ -221,29 +253,23 @@ public class SquadService(
     Guid currentUserId,
     CancellationToken cancellationToken = default)
   {
-    IQueryable<Squad> mySquads = _squadRepository.Query(enableTracking: false)
-      .Where(squad => squad.UserId == currentUserId);
-
-    int totalSquads = await mySquads.CountAsync(cancellationToken);
-    int totalViewCount = totalSquads == 0
-      ? 0
-      : await mySquads.SumAsync(squad => squad.ViewCount, cancellationToken);
-
-    decimal averageRating = 0m;
-
-    if (totalSquads > 0)
-    {
-      bool hasRatedSquad = await mySquads.AnyAsync(
-        squad => squad.RatingCount > 0,
-        cancellationToken);
-
-      if (hasRatedSquad)
+    var aggregated = await _squadRepository.Query(enableTracking: false)
+      .Where(squad => squad.UserId == currentUserId)
+      .GroupBy(_ => 1)
+      .Select(g => new
       {
-        averageRating = await mySquads
-          .Where(squad => squad.RatingCount > 0)
-          .AverageAsync(squad => squad.AverageRating, cancellationToken);
-      }
-    }
+        TotalSquads = g.Count(),
+        TotalViewCount = g.Sum(squad => squad.ViewCount),
+        RatedCount = g.Count(squad => squad.RatingCount > 0),
+        RatedSum = g.Sum(squad => squad.RatingCount > 0 ? squad.AverageRating : 0m)
+      })
+      .FirstOrDefaultAsync(cancellationToken);
+
+    int totalSquads = aggregated?.TotalSquads ?? 0;
+    int totalViewCount = aggregated?.TotalViewCount ?? 0;
+    decimal averageRating = aggregated != null && aggregated.RatedCount > 0
+      ? aggregated.RatedSum / aggregated.RatedCount
+      : 0m;
 
     return new ReturnModel<MySquadStatsDto>()
     {
@@ -378,46 +404,49 @@ public class SquadService(
 
     Squad squad = await _businessRules.GetSquadIfExistAsync(
       squadId,
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken: cancellationToken);
 
     _businessRules.UserCannotRateOwnSquad(squad.UserId, currentUserId);
 
-    SquadRating? existingRating = await _squadRatingRepository.GetAsync(
-      predicate: r => r.SquadId == squadId && r.UserId == currentUserId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
-
-    if (existingRating == null)
+    (decimal averageRating, int ratingCount) = await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
     {
-      await _squadRatingRepository.AddAsync(
-        new SquadRating
-        {
-          SquadId = squadId,
-          UserId = currentUserId,
-          Score = request.Score
-        },
-        cancellationToken);
-    }
-    else
-    {
-      existingRating.Score = request.Score;
-      _squadRatingRepository.Update(existingRating);
-    }
+      SquadRating? existingRating = await _squadRatingRepository.GetAsync(
+        predicate: r => r.SquadId == squadId && r.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
-    await RecalculateSquadRatingAsync(squad, cancellationToken);
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      if (existingRating == null)
+      {
+        await _squadRatingRepository.AddAsync(
+          new SquadRating
+          {
+            SquadId = squadId,
+            UserId = currentUserId,
+            Score = request.Score
+          },
+          ct);
+      }
+      else
+      {
+        existingRating.Score = request.Score;
+        _squadRatingRepository.Update(existingRating);
+      }
+
+      await _unitOfWork.SaveChangesAsync(ct);
+
+      return await RecalculateSquadRatingAsync(squadId, ct);
+    }, cancellationToken);
 
     return new ReturnModel<SquadRatingResponseDto>()
     {
       Success = true,
       Message = "Kadro puanı başarılı bir şekilde kaydedildi.",
       Data = new SquadRatingResponseDto(
-        squad.Id,
+        squadId,
         request.Score,
-        squad.AverageRating,
-        squad.RatingCount),
+        averageRating,
+        ratingCount),
       StatusCode = 200
     };
   }
@@ -455,22 +484,36 @@ public class SquadService(
     await AddSlotsAsync(squad.Id, slots, cancellationToken);
   }
 
-  private async Task RecalculateSquadRatingAsync(
-    Squad squad,
+  private async Task<(decimal AverageRating, int RatingCount)> RecalculateSquadRatingAsync(
+    Guid squadId,
     CancellationToken cancellationToken)
   {
-    List<decimal> scores = await _squadRatingRepository
+    var summary = await _squadRatingRepository
       .Query(enableTracking: false)
-      .Where(r => r.SquadId == squad.Id)
-      .Select(r => r.Score)
-      .ToListAsync(cancellationToken);
+      .Where(r => r.SquadId == squadId)
+      .GroupBy(_ => 1)
+      .Select(g => new
+      {
+        Count = g.Count(),
+        Average = g.Average(r => r.Score)
+      })
+      .FirstOrDefaultAsync(cancellationToken);
 
-    squad.RatingCount = scores.Count;
-    squad.AverageRating = scores.Count == 0
+    int ratingCount = summary?.Count ?? 0;
+    decimal averageRating = summary == null
       ? 0m
-      : Math.Round(scores.Average(), 2);
+      : Math.Round(summary.Average, 2);
 
-    _squadRepository.Update(squad);
+    await _squadRepository
+      .Query(enableTracking: false)
+      .Where(s => s.Id == squadId)
+      .ExecuteUpdateAsync(
+        setters => setters
+          .SetProperty(s => s.RatingCount, ratingCount)
+          .SetProperty(s => s.AverageRating, averageRating),
+        cancellationToken);
+
+    return (averageRating, ratingCount);
   }
 
   private static Expression<Func<Squad, bool>>? BuildListFilter(
@@ -479,7 +522,7 @@ public class SquadService(
   {
     string? searchTerm = string.IsNullOrWhiteSpace(query.Search)
       ? null
-      : query.Search.Trim().ToLowerInvariant();
+      : query.Search.Trim();
 
     if (ownerUserId.HasValue)
     {
@@ -492,7 +535,7 @@ public class SquadService(
 
       return squad =>
         squad.UserId == resolvedOwnerUserId &&
-        squad.Title.ToLower().Contains(searchTerm);
+        squad.Title.Contains(searchTerm);
     }
 
     if (searchTerm == null)
@@ -501,8 +544,8 @@ public class SquadService(
     }
 
     return squad =>
-      squad.Title.ToLower().Contains(searchTerm) ||
-      squad.User.Username.ToLower().Contains(searchTerm);
+      squad.Title.Contains(searchTerm) ||
+      squad.User.Username.Contains(searchTerm);
   }
 
   private static Func<IQueryable<Squad>, IOrderedQueryable<Squad>> BuildListOrderBy(
@@ -520,5 +563,117 @@ public class SquadService(
     return query => query
       .OrderByDescending(squad => squad.CreatedDate)
       .ThenByDescending(squad => squad.Id);
+  }
+
+  private static async Task<List<SquadPreviewDto>> ProjectPreviewDtosAsync(
+    IQueryable<Squad> query,
+    CancellationToken cancellationToken)
+  {
+    var rows = await query
+      .Select(s => new
+      {
+        s.Id,
+        s.Title,
+        s.Formation,
+        s.Notes,
+        s.AttackStyle,
+        s.DefenseLine,
+        s.Tempo,
+        s.CaptainPlayerId,
+        s.CornerTakerPlayerId,
+        s.FreeKickTakerPlayerId,
+        s.UserId,
+        AuthorUsername = s.User.Username,
+        AuthorDisplayTag = s.User.DisplayTag,
+        AuthorProfileImageUrl = s.User.ProfileImageUrl,
+        s.AverageRating,
+        s.RatingCount,
+        s.ViewCount,
+        s.CommentCount,
+        s.CreatedDate,
+        Slots = s.Slots
+          .OrderBy(slot => slot.SortOrder)
+          .ThenBy(slot => slot.SlotKey)
+          .Select(slot => new
+          {
+            slot.Id,
+            slot.SlotKey,
+            slot.SortOrder,
+            slot.PlayerId,
+            PlayerName = slot.Player.Name,
+            PlayerImageUrl = slot.Player.ImageUrl,
+            PositionAbbreviation = slot.Player.Position.Abbreviation,
+            PositionName = slot.Player.Position.Name,
+            PlayerShirtNumber = slot.Player.ShirtNumber,
+            PlayerDateOfBirth = slot.Player.DateOfBirth,
+            PlayerMarketValue = slot.Player.MarketValue,
+            PlayerCategory = slot.Player.Category,
+            slot.PositionRoleId,
+            PositionRoleName = slot.PositionRole != null ? slot.PositionRole.Name : null,
+            PositionRoleDescription = slot.PositionRole != null ? slot.PositionRole.Description : null
+          })
+          .ToList()
+      })
+      .ToListAsync(cancellationToken);
+
+    DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    return rows
+      .Select(row => new SquadPreviewDto(
+        row.Id,
+        row.Title,
+        row.Formation,
+        row.Notes,
+        row.AttackStyle,
+        row.DefenseLine,
+        row.Tempo,
+        row.CaptainPlayerId,
+        row.CornerTakerPlayerId,
+        row.FreeKickTakerPlayerId,
+        row.UserId,
+        row.AuthorUsername,
+        row.AuthorDisplayTag,
+        row.AuthorProfileImageUrl,
+        row.AverageRating,
+        row.RatingCount,
+        row.ViewCount,
+        row.CommentCount,
+        row.CreatedDate,
+        row.Slots
+          .Select(slot => new SquadSlotResponseDto(
+            slot.Id,
+            slot.SlotKey,
+            slot.SortOrder,
+            slot.PlayerId,
+            slot.PlayerName,
+            slot.PlayerImageUrl,
+            slot.PositionAbbreviation,
+            slot.PositionName,
+            slot.PlayerShirtNumber,
+            CalculateAge(slot.PlayerDateOfBirth, today),
+            slot.PlayerMarketValue,
+            slot.PlayerCategory,
+            slot.PositionRoleId,
+            slot.PositionRoleName,
+            slot.PositionRoleDescription))
+          .ToList()))
+      .ToList();
+  }
+
+  private static int CalculateAge(DateOnly dateOfBirth, DateOnly today)
+  {
+    if (dateOfBirth == default)
+    {
+      return 0;
+    }
+
+    int age = today.Year - dateOfBirth.Year;
+
+    if (today < dateOfBirth.AddYears(age))
+    {
+      age--;
+    }
+
+    return Math.Max(0, age);
   }
 }

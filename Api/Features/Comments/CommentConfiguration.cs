@@ -59,5 +59,9 @@ public class CommentConfiguration : IEntityTypeConfiguration<Comment>
       .WithMany(c => c.Replies)
       .HasForeignKey(c => c.ParentCommentId)
       .OnDelete(DeleteBehavior.Restrict);
+
+    builder.HasIndex(c => new { c.PostId, c.ParentCommentId, c.IsApproved, c.CreatedDate });
+    builder.HasIndex(c => new { c.PlayerId, c.ParentCommentId, c.IsApproved, c.CreatedDate });
+    builder.HasIndex(c => new { c.SquadId, c.ParentCommentId, c.IsApproved, c.CreatedDate });
   }
 }

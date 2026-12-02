@@ -45,5 +45,6 @@ public class PollConfiguration : IEntityTypeConfiguration<Poll>
 
     builder.HasIndex(p => new { p.PlayerId, p.IsActive });
     builder.HasIndex(p => new { p.PostId, p.IsActive });
+    builder.HasIndex(p => new { p.IsActive, p.PlayerId, p.PostId });
   }
 }

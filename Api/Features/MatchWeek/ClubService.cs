@@ -1,22 +1,33 @@
 using Api.Core.Responses;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.MatchWeek;
 
-public class ClubService(IClubRepository _clubRepository) : IClubService
+public class ClubService(
+  IClubRepository _clubRepository,
+  IMemoryCache _memoryCache) : IClubService
 {
+  private const string AllClubsCacheKey = "matchweek:clubs:all";
+  private static readonly TimeSpan AllClubsCacheDuration = TimeSpan.FromMinutes(15);
+
   public async Task<ReturnModel<List<ClubResponseDto>>> GetAllAsync(
     CancellationToken cancellationToken = default)
   {
-    List<Club> clubs = await _clubRepository.GetAllAsync(
-      orderBy: query => query
-        .OrderByDescending(c => c.IsTrabzonspor)
-        .ThenBy(c => c.Name),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    if (!_memoryCache.TryGetValue(AllClubsCacheKey, out List<ClubResponseDto>? response) || response == null)
+    {
+      List<Club> clubs = await _clubRepository.GetAllAsync(
+        orderBy: query => query
+          .OrderByDescending(c => c.IsTrabzonspor)
+          .ThenBy(c => c.Name),
+        enableTracking: false,
+        cancellationToken: cancellationToken);
 
-    List<ClubResponseDto> response = clubs
-      .Select(MapToResponse)
-      .ToList();
+      response = clubs
+        .Select(MapToResponse)
+        .ToList();
+
+      _memoryCache.Set(AllClubsCacheKey, response, AllClubsCacheDuration);
+    }
 
     return new ReturnModel<List<ClubResponseDto>>()
     {

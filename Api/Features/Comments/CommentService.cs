@@ -198,19 +198,21 @@ public class CommentService(
       comment.SquadId ??= parent.SquadId;
     }
 
-    await _commentRepository.AddAsync(comment, cancellationToken);
-
-    if (comment.PostId.HasValue)
+    await _unitOfWork.ExecuteInTransactionAsync(async ct =>
     {
-      await AdjustPostCommentCountAsync(comment.PostId.Value, delta: 1, cancellationToken);
-    }
+      await _commentRepository.AddAsync(comment, ct);
+      await _unitOfWork.SaveChangesAsync(ct);
 
-    if (comment.SquadId.HasValue)
-    {
-      await AdjustSquadCommentCountAsync(comment.SquadId.Value, delta: 1, cancellationToken);
-    }
+      if (comment.PostId.HasValue)
+      {
+        await AdjustPostCommentCountAsync(comment.PostId.Value, delta: 1, ct);
+      }
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      if (comment.SquadId.HasValue)
+      {
+        await AdjustSquadCommentCountAsync(comment.SquadId.Value, delta: 1, ct);
+      }
+    }, cancellationToken);
 
     CreatedCommentResponseDto response = _mapper.EntityToCreatedResponseDto(comment);
 
@@ -263,18 +265,24 @@ public class CommentService(
 
     _businessRules.UserMustBeOwnerOrAdmin(comment.UserId, currentUserId, userRole);
 
-    if (comment.PostId.HasValue)
-    {
-      await AdjustPostCommentCountAsync(comment.PostId.Value, delta: -1, cancellationToken);
-    }
+    Guid? postId = comment.PostId;
+    Guid? squadId = comment.SquadId;
 
-    if (comment.SquadId.HasValue)
+    await _unitOfWork.ExecuteInTransactionAsync(async ct =>
     {
-      await AdjustSquadCommentCountAsync(comment.SquadId.Value, delta: -1, cancellationToken);
-    }
+      _commentRepository.Delete(comment);
+      await _unitOfWork.SaveChangesAsync(ct);
 
-    _commentRepository.Delete(comment);
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      if (postId.HasValue)
+      {
+        await AdjustPostCommentCountAsync(postId.Value, delta: -1, ct);
+      }
+
+      if (squadId.HasValue)
+      {
+        await AdjustSquadCommentCountAsync(squadId.Value, delta: -1, ct);
+      }
+    }, cancellationToken);
 
     return new ReturnModel<NoData>()
     {
@@ -292,40 +300,60 @@ public class CommentService(
   {
     Comment comment = await _businessRules.GetCommentIfExistAsync(
       commentId,
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken: cancellationToken);
 
     _businessRules.UserCannotReactToOwnComment(comment, currentUserId);
 
-    CommentReaction? existingReaction = await _commentReactionRepository.GetAsync(
-      predicate: r => r.CommentId == commentId && r.UserId == currentUserId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
+    CommentReactionResponseDto reactionData = await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
+    {
+      CommentReaction? existingReaction = await _commentReactionRepository.GetAsync(
+        predicate: r => r.CommentId == commentId && r.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
 
-    CommentReactionType? currentReaction = await ApplyReactionAsync(
-      comment,
-      existingReaction,
-      currentUserId,
-      reactionType,
-      cancellationToken);
+      (CommentReactionType? currentReaction, int likeDelta, int dislikeDelta) = await ApplyReactionAsync(
+        commentId,
+        existingReaction,
+        currentUserId,
+        reactionType,
+        ct);
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      await _unitOfWork.SaveChangesAsync(ct);
+
+      await _commentRepository
+        .Query(enableTracking: false)
+        .Where(c => c.Id == commentId)
+        .ExecuteUpdateAsync(
+          setters => setters
+            .SetProperty(c => c.LikeCount, c => c.LikeCount + likeDelta > 0 ? c.LikeCount + likeDelta : 0)
+            .SetProperty(c => c.DislikeCount, c => c.DislikeCount + dislikeDelta > 0 ? c.DislikeCount + dislikeDelta : 0),
+          ct);
+
+      var counts = await _commentRepository
+        .Query(enableTracking: false)
+        .Where(c => c.Id == commentId)
+        .Select(c => new { c.LikeCount, c.DislikeCount })
+        .FirstAsync(ct);
+
+      return new CommentReactionResponseDto(
+        commentId,
+        counts.LikeCount,
+        counts.DislikeCount,
+        currentReaction);
+    }, cancellationToken);
 
     return new ReturnModel<CommentReactionResponseDto>()
     {
       Success = true,
       Message = "Tepki başarılı bir şekilde kaydedildi.",
-      Data = new CommentReactionResponseDto(
-        comment.Id,
-        comment.LikeCount,
-        comment.DislikeCount,
-        currentReaction),
+      Data = reactionData,
       StatusCode = 200
     };
   }
 
-  private async Task<CommentReactionType?> ApplyReactionAsync(
-    Comment comment,
+  private async Task<(CommentReactionType? CurrentReaction, int LikeDelta, int DislikeDelta)> ApplyReactionAsync(
+    Guid commentId,
     CommentReaction? existingReaction,
     Guid currentUserId,
     CommentReactionType reactionType,
@@ -335,60 +363,36 @@ public class CommentService(
     {
       var reaction = new CommentReaction
       {
-        CommentId = comment.Id,
+        CommentId = commentId,
         UserId = currentUserId,
         Type = reactionType
       };
 
       await _commentReactionRepository.AddAsync(reaction, cancellationToken);
 
-      if (reactionType == CommentReactionType.Like)
-      {
-        comment.LikeCount++;
-      }
-      else
-      {
-        comment.DislikeCount++;
-      }
+      int likeDelta = reactionType == CommentReactionType.Like ? 1 : 0;
+      int dislikeDelta = reactionType == CommentReactionType.Dislike ? 1 : 0;
 
-      _commentRepository.Update(comment);
-
-      return reactionType;
+      return (reactionType, likeDelta, dislikeDelta);
     }
 
     if (existingReaction.Type == reactionType)
     {
-      if (reactionType == CommentReactionType.Like)
-      {
-        comment.LikeCount = Math.Max(0, comment.LikeCount - 1);
-      }
-      else
-      {
-        comment.DislikeCount = Math.Max(0, comment.DislikeCount - 1);
-      }
-
       _commentReactionRepository.Delete(existingReaction);
-      _commentRepository.Update(comment);
 
-      return null;
+      int likeDelta = reactionType == CommentReactionType.Like ? -1 : 0;
+      int dislikeDelta = reactionType == CommentReactionType.Dislike ? -1 : 0;
+
+      return (null, likeDelta, dislikeDelta);
     }
 
-    if (existingReaction.Type == CommentReactionType.Like)
-    {
-      comment.LikeCount = Math.Max(0, comment.LikeCount - 1);
-      comment.DislikeCount++;
-    }
-    else
-    {
-      comment.DislikeCount = Math.Max(0, comment.DislikeCount - 1);
-      comment.LikeCount++;
-    }
+    int switchLikeDelta = reactionType == CommentReactionType.Like ? 1 : -1;
+    int switchDislikeDelta = reactionType == CommentReactionType.Dislike ? 1 : -1;
 
     existingReaction.Type = reactionType;
     _commentReactionRepository.Update(existingReaction);
-    _commentRepository.Update(comment);
 
-    return reactionType;
+    return (reactionType, switchLikeDelta, switchDislikeDelta);
   }
 
   private async Task<List<CommentResponseDto>> MapWithReactionsAsync(
@@ -432,18 +436,19 @@ public class CommentService(
     int delta,
     CancellationToken cancellationToken)
   {
-    Post? post = await _postRepository.GetByIdAsync(
-      postId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
+    int updated = await _postRepository
+      .Query(enableTracking: false)
+      .Where(p => p.Id == postId)
+      .ExecuteUpdateAsync(
+        setters => setters.SetProperty(
+          p => p.CommentCount,
+          p => p.CommentCount + delta > 0 ? p.CommentCount + delta : 0),
+        cancellationToken);
 
-    if (post == null)
+    if (updated == 0)
     {
       throw new NotFoundException($"{postId} numaralı post bulunamadı.");
     }
-
-    post.CommentCount = Math.Max(0, post.CommentCount + delta);
-    _postRepository.Update(post);
   }
 
   private async Task AdjustSquadCommentCountAsync(
@@ -451,18 +456,19 @@ public class CommentService(
     int delta,
     CancellationToken cancellationToken)
   {
-    Squad? squad = await _squadRepository.GetByIdAsync(
-      squadId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
+    int updated = await _squadRepository
+      .Query(enableTracking: false)
+      .Where(s => s.Id == squadId)
+      .ExecuteUpdateAsync(
+        setters => setters.SetProperty(
+          s => s.CommentCount,
+          s => s.CommentCount + delta > 0 ? s.CommentCount + delta : 0),
+        cancellationToken);
 
-    if (squad == null)
+    if (updated == 0)
     {
       throw new NotFoundException($"{squadId} numaralı kadro bulunamadı.");
     }
-
-    squad.CommentCount = Math.Max(0, squad.CommentCount + delta);
-    _squadRepository.Update(squad);
   }
 
   private static Expression<Func<Comment, bool>>? BuildRecentFilter(

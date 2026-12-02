@@ -30,6 +30,7 @@ public class CategoriesController(ICategoryService _categoryService) : CustomBas
   {
     var result = await _categoryService.GetAdminListAsync(
       query: query,
+      userRole: GetUserRole(),
       cancellationToken: cancellationToken);
 
     return CreateActionResult(result);
@@ -53,6 +54,7 @@ public class CategoriesController(ICategoryService _categoryService) : CustomBas
   {
     var result = await _categoryService.AddAsync(
       request: request,
+      userRole: GetUserRole(),
       cancellationToken: cancellationToken);
 
     return CreateActionResult(result);
@@ -66,6 +68,7 @@ public class CategoriesController(ICategoryService _categoryService) : CustomBas
   {
     var result = await _categoryService.UpdateAsync(
       request: request,
+      userRole: GetUserRole(),
       cancellationToken: cancellationToken);
 
     return CreateActionResult(result);
@@ -77,7 +80,10 @@ public class CategoriesController(ICategoryService _categoryService) : CustomBas
     int id,
     CancellationToken cancellationToken)
   {
-    var result = await _categoryService.RemoveAsync(id: id, cancellationToken: cancellationToken);
+    var result = await _categoryService.RemoveAsync(
+      id: id,
+      userRole: GetUserRole(),
+      cancellationToken: cancellationToken);
 
     return CreateActionResult(result);
   }

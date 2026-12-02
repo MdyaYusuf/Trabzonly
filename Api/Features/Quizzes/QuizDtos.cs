@@ -75,13 +75,11 @@ public sealed record QuizListItemDto(
   int Id,
   string Title,
   string? Description,
-  int QuizCategoryId,
   string CategoryName,
   string? CategoryImageUrl,
   int QuestionCount,
   int TakenCount,
-  double? AverageSuccessPercent,
-  bool IsActive);
+  double? AverageSuccessPercent);
 
 // Take attempt (no IsCorrect, no Explanation)
 public sealed record QuizTakeDto(

@@ -5,9 +5,9 @@ using Api.Core.Responses;
 using Api.Features.Positions;
 using Api.Features.Seasons;
 using Api.Features.Stats;
-using Api.Features.Users;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Players;
 
@@ -18,10 +18,16 @@ public class PlayerService(
   PlayerMapper _mapper,
   PlayerBusinessRules _businessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<CreatePlayerRequest> _createValidator,
   IValidator<UpdatePlayerRequest> _updateValidator,
   IValidator<RatePlayerRequest> _rateValidator) : IPlayerService
 {
+  private const string CurrentSeasonIdCacheKey = "players:current-season-id";
+  private const string LegendSeasonIdCacheKey = "players:kariyer-season-id";
+  private static readonly TimeSpan SeasonIdCacheDuration = TimeSpan.FromMinutes(5);
+  private static readonly TimeSpan RosterOverviewCacheDuration = TimeSpan.FromMinutes(2);
+  private static readonly TimeSpan SidebarListCacheDuration = TimeSpan.FromSeconds(60);
   public async Task<ReturnModel<PagedResponse<PlayerResponseDto>>> GetAllAsync(
     Expression<Func<Player, bool>>? filter = null,
     Func<IQueryable<Player>, IQueryable<Player>>? include = null,
@@ -95,11 +101,18 @@ public class PlayerService(
     PlayerCategory category = PlayerCategory.Current,
     CancellationToken cancellationToken = default)
   {
-    int? currentSeasonId = await ResolveCurrentSeasonIdAsync(cancellationToken);
-    PlayerRosterOverviewDto overview = await _playerRepository.GetRosterOverviewAsync(
-      category,
-      currentSeasonId,
-      cancellationToken);
+    string cacheKey = $"players:roster-overview:{(int)category}";
+
+    if (!_memoryCache.TryGetValue(cacheKey, out PlayerRosterOverviewDto? overview) || overview == null)
+    {
+      int? currentSeasonId = await ResolveCurrentSeasonIdAsync(cancellationToken);
+      overview = await _playerRepository.GetRosterOverviewAsync(
+        category,
+        currentSeasonId,
+        cancellationToken);
+
+      _memoryCache.Set(cacheKey, overview, RosterOverviewCacheDuration);
+    }
 
     return new ReturnModel<PlayerRosterOverviewDto>()
     {
@@ -229,16 +242,22 @@ public class PlayerService(
     int count,
     CancellationToken cancellationToken = default)
   {
-    int? currentSeasonId = await ResolveCurrentSeasonIdAsync(cancellationToken);
+    string cacheKey = $"players:most-engaged:{count}";
 
-    List<Player> players = await _playerRepository.GetMostEngagedPlayersAsync(
-      count,
-      include: BuildDefaultInclude(currentSeasonId),
-      enableTracking: false,
-      withDeleted: false,
-      cancellationToken: cancellationToken);
+    if (!_memoryCache.TryGetValue(cacheKey, out List<PlayerResponseDto>? response) || response == null)
+    {
+      int? currentSeasonId = await ResolveCurrentSeasonIdAsync(cancellationToken);
 
-    List<PlayerResponseDto> response = await MapPlayersAsync(players, cancellationToken);
+      List<Player> players = await _playerRepository.GetMostEngagedPlayersAsync(
+        count,
+        include: BuildDefaultInclude(currentSeasonId),
+        enableTracking: false,
+        withDeleted: false,
+        cancellationToken: cancellationToken);
+
+      response = await MapPlayersAsync(players, cancellationToken);
+      _memoryCache.Set(cacheKey, response, SidebarListCacheDuration);
+    }
 
     return new ReturnModel<List<PlayerResponseDto>>()
     {
@@ -256,6 +275,20 @@ public class PlayerService(
     bool withDeleted = false,
     CancellationToken cancellationToken = default)
   {
+    bool canCache = include == null && !enableTracking && !withDeleted;
+    string cacheKey = $"players:top-rated:{count}";
+
+    if (canCache && _memoryCache.TryGetValue(cacheKey, out List<PlayerResponseDto>? cached) && cached != null)
+    {
+      return new ReturnModel<List<PlayerResponseDto>>()
+      {
+        Success = true,
+        Message = "En yüksek taraftar puanlı oyuncular başarılı bir şekilde getirildi.",
+        Data = cached,
+        StatusCode = 200
+      };
+    }
+
     int? currentSeasonId = await ResolveCurrentSeasonIdAsync(cancellationToken);
 
     List<Player> players = await _playerRepository.GetTopRatedPlayersAsync(
@@ -266,6 +299,11 @@ public class PlayerService(
       cancellationToken);
 
     List<PlayerResponseDto> response = await MapPlayersAsync(players, cancellationToken);
+
+    if (canCache)
+    {
+      _memoryCache.Set(cacheKey, response, SidebarListCacheDuration);
+    }
 
     return new ReturnModel<List<PlayerResponseDto>>()
     {
@@ -393,70 +431,94 @@ public class PlayerService(
 
     _businessRules.ScoreMustBeValid(request.Score);
 
-    Player player = await _businessRules.GetPlayerIfExistAsync(
+    await _businessRules.GetPlayerIfExistAsync(
       playerId,
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken: cancellationToken);
 
-    PlayerRating? existingRating = await _playerRatingRepository.GetAsync(
-      predicate: r => r.PlayerId == playerId && r.UserId == currentUserId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
-
-    if (existingRating == null)
+    (decimal averageRating, int ratingCount) = await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
     {
-      await _playerRatingRepository.AddAsync(
-        new PlayerRating
-        {
-          PlayerId = playerId,
-          UserId = currentUserId,
-          Score = request.Score
-        },
-        cancellationToken);
-    }
-    else
-    {
-      existingRating.Score = request.Score;
-      _playerRatingRepository.Update(existingRating);
-    }
+      PlayerRating? existingRating = await _playerRatingRepository.GetAsync(
+        predicate: r => r.PlayerId == playerId && r.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
-    await RecalculatePlayerRatingAsync(player, cancellationToken);
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      if (existingRating == null)
+      {
+        await _playerRatingRepository.AddAsync(
+          new PlayerRating
+          {
+            PlayerId = playerId,
+            UserId = currentUserId,
+            Score = request.Score
+          },
+          ct);
+      }
+      else
+      {
+        existingRating.Score = request.Score;
+        _playerRatingRepository.Update(existingRating);
+      }
+
+      await _unitOfWork.SaveChangesAsync(ct);
+
+      return await RecalculatePlayerRatingAsync(playerId, ct);
+    }, cancellationToken);
 
     return new ReturnModel<PlayerRatingResponseDto>()
     {
       Success = true,
       Message = "Taraftar puanı başarılı bir şekilde kaydedildi.",
       Data = new PlayerRatingResponseDto(
-        player.Id,
+        playerId,
         request.Score,
-        player.AverageRating,
-        player.RatingCount),
+        averageRating,
+        ratingCount),
       StatusCode = 200
     };
   }
 
-  private async Task RecalculatePlayerRatingAsync(
-    Player player,
+  private async Task<(decimal AverageRating, int RatingCount)> RecalculatePlayerRatingAsync(
+    int playerId,
     CancellationToken cancellationToken)
   {
-    List<decimal> scores = await _playerRatingRepository
+    var summary = await _playerRatingRepository
       .Query(enableTracking: false)
-      .Where(r => r.PlayerId == player.Id)
-      .Select(r => r.Score)
-      .ToListAsync(cancellationToken);
+      .Where(r => r.PlayerId == playerId)
+      .GroupBy(_ => 1)
+      .Select(g => new
+      {
+        Count = g.Count(),
+        Average = g.Average(r => r.Score)
+      })
+      .FirstOrDefaultAsync(cancellationToken);
 
-    player.RatingCount = scores.Count;
-    player.AverageRating = scores.Count == 0
+    int ratingCount = summary?.Count ?? 0;
+    decimal averageRating = summary == null
       ? 0m
-      : Math.Round(scores.Average(), 2);
+      : Math.Round(summary.Average, 2);
 
-    _playerRepository.Update(player);
+    await _playerRepository
+      .Query(enableTracking: false)
+      .Where(p => p.Id == playerId)
+      .ExecuteUpdateAsync(
+        setters => setters
+          .SetProperty(p => p.RatingCount, ratingCount)
+          .SetProperty(p => p.AverageRating, averageRating),
+        cancellationToken);
+
+    return (averageRating, ratingCount);
   }
 
   private async Task<int?> ResolveCurrentSeasonIdAsync(CancellationToken cancellationToken)
   {
+    if (_memoryCache.TryGetValue(CurrentSeasonIdCacheKey, out int? cachedSeasonId))
+    {
+      return cachedSeasonId;
+    }
+
+    int? resolvedSeasonId;
+
     Season? active = await _seasonRepository.GetAsync(
       predicate: s => s.IsActive,
       enableTracking: false,
@@ -464,27 +526,34 @@ public class PlayerService(
 
     if (active != null)
     {
-      return active.Id;
+      resolvedSeasonId = active.Id;
     }
-
-    DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-    Season? current = await _seasonRepository.GetAsync(
-      predicate: s => s.StartDate <= today && s.EndDate >= today,
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    if (current != null)
+    else
     {
-      return current.Id;
+      DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+      Season? current = await _seasonRepository.GetAsync(
+        predicate: s => s.StartDate <= today && s.EndDate >= today,
+        enableTracking: false,
+        cancellationToken: cancellationToken);
+
+      if (current != null)
+      {
+        resolvedSeasonId = current.Id;
+      }
+      else
+      {
+        List<Season> seasons = await _seasonRepository.GetAllAsync(
+          orderBy: query => query.OrderByDescending(s => s.EndDate),
+          enableTracking: false,
+          cancellationToken: cancellationToken);
+
+        resolvedSeasonId = seasons.FirstOrDefault()?.Id;
+      }
     }
 
-    List<Season> seasons = await _seasonRepository.GetAllAsync(
-      orderBy: query => query.OrderByDescending(s => s.EndDate),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    return seasons.FirstOrDefault()?.Id;
+    _memoryCache.Set(CurrentSeasonIdCacheKey, resolvedSeasonId, SeasonIdCacheDuration);
+    return resolvedSeasonId;
   }
 
   private async Task<int?> ResolveStatsSeasonIdAsync(
@@ -493,12 +562,19 @@ public class PlayerService(
   {
     if (category == PlayerCategory.Legend)
     {
+      if (_memoryCache.TryGetValue(LegendSeasonIdCacheKey, out int? cachedLegendSeasonId))
+      {
+        return cachedLegendSeasonId;
+      }
+
       Season? kariyer = await _seasonRepository.GetAsync(
         predicate: s => s.Name == "Kariyer",
         enableTracking: false,
         cancellationToken: cancellationToken);
 
-      return kariyer?.Id;
+      int? legendSeasonId = kariyer?.Id;
+      _memoryCache.Set(LegendSeasonIdCacheKey, legendSeasonId, SeasonIdCacheDuration);
+      return legendSeasonId;
     }
 
     return await ResolveCurrentSeasonIdAsync(cancellationToken);

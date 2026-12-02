@@ -5,6 +5,7 @@ using Api.Core.Responses;
 using Api.Features.Polls;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Posts;
 
@@ -14,9 +15,12 @@ public class PostService(
   PostMapper _mapper,
   PostBusinessRules _businessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<CreatePostRequest> _createValidator,
   IValidator<UpdatePostRequest> _updateValidator) : IPostService
 {
+  private const string PlatformStatsCacheKey = "posts:platform-stats";
+  private static readonly TimeSpan PlatformStatsCacheDuration = TimeSpan.FromSeconds(60);
   public async Task<ReturnModel<PagedResponse<PostResponseDto>>> GetAllAsync(
     Expression<Func<Post, bool>>? filter = null,
     Func<IQueryable<Post>, IQueryable<Post>>? include = null,
@@ -331,6 +335,20 @@ public class PostService(
     bool withDeleted = false,
     CancellationToken cancellationToken = default)
   {
+    bool canCache = include == null && !enableTracking && !withDeleted;
+    string cacheKey = $"posts:top-commented:{count}";
+
+    if (canCache && _memoryCache.TryGetValue(cacheKey, out List<PostResponseDto>? cached) && cached != null)
+    {
+      return new ReturnModel<List<PostResponseDto>>()
+      {
+        Success = true,
+        Message = "En çok yorum alan postlar başarılı bir şekilde getirildi.",
+        Data = cached,
+        StatusCode = 200
+      };
+    }
+
     IQueryable<Post> query = _postRepository.Query(enableTracking, withDeleted)
       .Where(p => p.IsActive);
 
@@ -396,6 +414,11 @@ public class PostService(
       })
       .ToListAsync(cancellationToken);
 
+    if (canCache)
+    {
+      _memoryCache.Set(cacheKey, response, PlatformStatsCacheDuration);
+    }
+
     return new ReturnModel<List<PostResponseDto>>()
     {
       Success = true,
@@ -410,26 +433,32 @@ public class PostService(
     CancellationToken cancellationToken = default)
   {
     int take = count < 1 ? 1 : count;
+    string cacheKey = $"posts:most-engaged:{take}";
 
-    List<PostPreviewDto> response = await _postRepository.Query(enableTracking: false)
-      .Where(p => p.IsActive)
-      .OrderByDescending(p => p.LikeCount + p.CommentCount)
-      .ThenByDescending(p => p.CreatedDate)
-      .ThenByDescending(p => p.Id)
-      .Take(take)
-      .Select(p => new PostPreviewDto
-      {
-        Id = p.Id,
-        Title = p.Title,
-        Description = p.Description,
-        AuthorUsername = p.User.Username,
-        CategoryName = p.Category.Name,
-        CreatedDate = p.CreatedDate,
-        LikeCount = p.LikeCount,
-        DislikeCount = p.DislikeCount,
-        CommentCount = p.CommentCount
-      })
-      .ToListAsync(cancellationToken);
+    if (!_memoryCache.TryGetValue(cacheKey, out List<PostPreviewDto>? response) || response == null)
+    {
+      response = await _postRepository.Query(enableTracking: false)
+        .Where(p => p.IsActive)
+        .OrderByDescending(p => p.LikeCount + p.CommentCount)
+        .ThenByDescending(p => p.CreatedDate)
+        .ThenByDescending(p => p.Id)
+        .Take(take)
+        .Select(p => new PostPreviewDto
+        {
+          Id = p.Id,
+          Title = p.Title,
+          Description = p.Description,
+          AuthorUsername = p.User.Username,
+          CategoryName = p.Category.Name,
+          CreatedDate = p.CreatedDate,
+          LikeCount = p.LikeCount,
+          DislikeCount = p.DislikeCount,
+          CommentCount = p.CommentCount
+        })
+        .ToListAsync(cancellationToken);
+
+      _memoryCache.Set(cacheKey, response, PlatformStatsCacheDuration);
+    }
 
     return new ReturnModel<List<PostPreviewDto>>()
     {
@@ -443,19 +472,21 @@ public class PostService(
   public async Task<ReturnModel<PostPlatformStatsDto>> GetPlatformStatsAsync(
     CancellationToken cancellationToken = default)
   {
-    IQueryable<Post> activePosts = _postRepository.Query(enableTracking: false)
-      .Where(p => p.IsActive);
+    if (!_memoryCache.TryGetValue(PlatformStatsCacheKey, out PostPlatformStatsDto? response) || response == null)
+    {
+      PostPlatformStatsDto? aggregated = await _postRepository.Query(enableTracking: false)
+        .Where(p => p.IsActive)
+        .GroupBy(_ => 1)
+        .Select(g => new PostPlatformStatsDto(
+          g.Count(),
+          g.Sum(p => p.CommentCount),
+          g.Sum(p => p.LikeCount),
+          g.Sum(p => p.DislikeCount)))
+        .FirstOrDefaultAsync(cancellationToken);
 
-    int totalPosts = await activePosts.CountAsync(cancellationToken);
-    int totalComments = await activePosts.SumAsync(p => p.CommentCount, cancellationToken);
-    int totalLikes = await activePosts.SumAsync(p => p.LikeCount, cancellationToken);
-    int totalDislikes = await activePosts.SumAsync(p => p.DislikeCount, cancellationToken);
-
-    var response = new PostPlatformStatsDto(
-      TotalPosts: totalPosts,
-      TotalComments: totalComments,
-      TotalLikes: totalLikes,
-      TotalDislikes: totalDislikes);
+      response = aggregated ?? new PostPlatformStatsDto(0, 0, 0, 0);
+      _memoryCache.Set(PlatformStatsCacheKey, response, PlatformStatsCacheDuration);
+    }
 
     return new ReturnModel<PostPlatformStatsDto>()
     {
@@ -687,37 +718,57 @@ public class PostService(
   {
     Post post = await _businessRules.GetPostIfExistAsync(
       postId,
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken: cancellationToken);
 
     _businessRules.PostMustBeActive(post);
     _businessRules.UserCannotReactToOwnPost(post, currentUserId);
 
-    PostReaction? existingReaction = await _postReactionRepository.GetAsync(
-      predicate: r => r.PostId == postId && r.UserId == currentUserId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
+    PostReactionResponseDto reactionData = await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
+    {
+      PostReaction? existingReaction = await _postReactionRepository.GetAsync(
+        predicate: r => r.PostId == postId && r.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
 
-    PostReactionType? currentReaction = await ApplyReactionAsync(
-      post,
-      existingReaction,
-      currentUserId,
-      reactionType,
-      cancellationToken);
+      (PostReactionType? currentReaction, int likeDelta, int dislikeDelta) = await ApplyReactionAsync(
+        postId,
+        existingReaction,
+        currentUserId,
+        reactionType,
+        ct);
 
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
+      await _unitOfWork.SaveChangesAsync(ct);
+
+      await _postRepository
+        .Query(enableTracking: false)
+        .Where(p => p.Id == postId)
+        .ExecuteUpdateAsync(
+          setters => setters
+            .SetProperty(p => p.LikeCount, p => p.LikeCount + likeDelta > 0 ? p.LikeCount + likeDelta : 0)
+            .SetProperty(p => p.DislikeCount, p => p.DislikeCount + dislikeDelta > 0 ? p.DislikeCount + dislikeDelta : 0),
+          ct);
+
+      var counts = await _postRepository
+        .Query(enableTracking: false)
+        .Where(p => p.Id == postId)
+        .Select(p => new { p.LikeCount, p.DislikeCount })
+        .FirstAsync(ct);
+
+      return new PostReactionResponseDto(postId, counts.LikeCount, counts.DislikeCount, currentReaction);
+    }, cancellationToken);
 
     return new ReturnModel<PostReactionResponseDto>()
     {
       Success = true,
       Message = "Tepki başarılı bir şekilde kaydedildi.",
-      Data = new PostReactionResponseDto(post.Id, post.LikeCount, post.DislikeCount, currentReaction),
+      Data = reactionData,
       StatusCode = 200
     };
   }
 
-  private async Task<PostReactionType?> ApplyReactionAsync(
-    Post post,
+  private async Task<(PostReactionType? CurrentReaction, int LikeDelta, int DislikeDelta)> ApplyReactionAsync(
+    Guid postId,
     PostReaction? existingReaction,
     Guid currentUserId,
     PostReactionType reactionType,
@@ -727,60 +778,36 @@ public class PostService(
     {
       var reaction = new PostReaction
       {
-        PostId = post.Id,
+        PostId = postId,
         UserId = currentUserId,
         Type = reactionType
       };
 
       await _postReactionRepository.AddAsync(reaction, cancellationToken);
 
-      if (reactionType == PostReactionType.Like)
-      {
-        post.LikeCount++;
-      }
-      else
-      {
-        post.DislikeCount++;
-      }
+      int likeDelta = reactionType == PostReactionType.Like ? 1 : 0;
+      int dislikeDelta = reactionType == PostReactionType.Dislike ? 1 : 0;
 
-      _postRepository.Update(post);
-
-      return reactionType;
+      return (reactionType, likeDelta, dislikeDelta);
     }
 
     if (existingReaction.Type == reactionType)
     {
-      if (reactionType == PostReactionType.Like)
-      {
-        post.LikeCount = Math.Max(0, post.LikeCount - 1);
-      }
-      else
-      {
-        post.DislikeCount = Math.Max(0, post.DislikeCount - 1);
-      }
-
       _postReactionRepository.Delete(existingReaction);
-      _postRepository.Update(post);
 
-      return null;
+      int likeDelta = reactionType == PostReactionType.Like ? -1 : 0;
+      int dislikeDelta = reactionType == PostReactionType.Dislike ? -1 : 0;
+
+      return (null, likeDelta, dislikeDelta);
     }
 
-    if (existingReaction.Type == PostReactionType.Like)
-    {
-      post.LikeCount = Math.Max(0, post.LikeCount - 1);
-      post.DislikeCount++;
-    }
-    else
-    {
-      post.DislikeCount = Math.Max(0, post.DislikeCount - 1);
-      post.LikeCount++;
-    }
+    int switchLikeDelta = reactionType == PostReactionType.Like ? 1 : -1;
+    int switchDislikeDelta = reactionType == PostReactionType.Dislike ? 1 : -1;
 
     existingReaction.Type = reactionType;
     _postReactionRepository.Update(existingReaction);
-    _postRepository.Update(post);
 
-    return reactionType;
+    return (reactionType, switchLikeDelta, switchDislikeDelta);
   }
 
   private static void AttachPollToPost(Post post, CreatePostPollRequest request)
@@ -812,16 +839,16 @@ public class PostService(
     Guid? userId = query.UserId;
     string? searchTerm = string.IsNullOrWhiteSpace(query.Search)
       ? null
-      : query.Search.Trim().ToLowerInvariant();
+      : query.Search.Trim();
 
     return post =>
       post.IsActive &&
       (!categoryId.HasValue || post.CategoryId == categoryId.Value) &&
       (!userId.HasValue || post.UserId == userId.Value) &&
       (searchTerm == null ||
-       post.Title.ToLower().Contains(searchTerm) ||
-       post.User.Username.ToLower().Contains(searchTerm) ||
-       (post.Description != null && post.Description.ToLower().Contains(searchTerm)));
+       post.Title.Contains(searchTerm) ||
+       post.User.Username.Contains(searchTerm) ||
+       (post.Description != null && post.Description.Contains(searchTerm)));
   }
 
   private static Func<IQueryable<Post>, IOrderedQueryable<Post>> BuildListOrderBy(

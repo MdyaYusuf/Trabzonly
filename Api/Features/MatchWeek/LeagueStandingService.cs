@@ -1,12 +1,18 @@
 using Api.Core.Responses;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.MatchWeek;
 
 public class LeagueStandingService(
   ILeagueStandingRepository _leagueStandingRepository,
-  FixtureBusinessRules _businessRules) : ILeagueStandingService
+  FixtureBusinessRules _businessRules,
+  IMemoryCache _memoryCache) : ILeagueStandingService
 {
+  private static readonly TimeSpan StandingsCacheDuration = TimeSpan.FromMinutes(5);
+
+  internal static string GetCacheKey(int seasonId) => $"matchweek:standings:{seasonId}";
+
   public async Task<ReturnModel<LeagueStandingsResponseDto>> GetBySeasonAsync(
     int? seasonId,
     CancellationToken cancellationToken = default)
@@ -15,16 +21,23 @@ public class LeagueStandingService(
       seasonId,
       cancellationToken);
 
-    List<LeagueStanding> standings = await _leagueStandingRepository.GetAllAsync(
-      filter: s => s.SeasonId == resolvedSeasonId,
-      include: query => query.Include(s => s.Club),
-      orderBy: query => query.OrderBy(s => s.Rank),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    string cacheKey = GetCacheKey(resolvedSeasonId);
 
-    LeagueStandingsResponseDto response = new(
-      resolvedSeasonId,
-      standings.Select(MapToResponse).ToList());
+    if (!_memoryCache.TryGetValue(cacheKey, out LeagueStandingsResponseDto? response) || response == null)
+    {
+      List<LeagueStanding> standings = await _leagueStandingRepository.GetAllAsync(
+        filter: s => s.SeasonId == resolvedSeasonId,
+        include: query => query.Include(s => s.Club),
+        orderBy: query => query.OrderBy(s => s.Rank),
+        enableTracking: false,
+        cancellationToken: cancellationToken);
+
+      response = new LeagueStandingsResponseDto(
+        resolvedSeasonId,
+        standings.Select(MapToResponse).ToList());
+
+      _memoryCache.Set(cacheKey, response, StandingsCacheDuration);
+    }
 
     return new ReturnModel<LeagueStandingsResponseDto>()
     {

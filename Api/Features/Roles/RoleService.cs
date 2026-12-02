@@ -29,7 +29,7 @@ public class RoleService(
       pageSize,
       filter,
       include,
-      orderBy,
+      orderBy: orderBy ?? (query => query.OrderBy(r => r.Name)),
       enableTracking,
       withDeleted,
       cancellationToken);

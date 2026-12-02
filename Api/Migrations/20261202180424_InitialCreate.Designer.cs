@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Trabzonly.Api.Migrations
 {
     [DbContext(typeof(BaseDbContext))]
-    [Migration("20261202143708_InitialCreate")]
+    [Migration("20261202180424_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -111,13 +111,13 @@ namespace Trabzonly.Api.Migrations
 
                     b.HasIndex("ParentCommentId");
 
-                    b.HasIndex("PlayerId");
-
-                    b.HasIndex("PostId");
-
-                    b.HasIndex("SquadId");
-
                     b.HasIndex("UserId");
+
+                    b.HasIndex("PlayerId", "ParentCommentId", "IsApproved", "CreatedDate");
+
+                    b.HasIndex("PostId", "ParentCommentId", "IsApproved", "CreatedDate");
+
+                    b.HasIndex("SquadId", "ParentCommentId", "IsApproved", "CreatedDate");
 
                     b.ToTable("Comments", (string)null);
                 });
@@ -746,6 +746,8 @@ namespace Trabzonly.Api.Migrations
 
                     b.HasIndex("PostId", "IsActive");
 
+                    b.HasIndex("IsActive", "PlayerId", "PostId");
+
                     b.ToTable("Polls", (string)null);
                 });
 
@@ -969,6 +971,10 @@ namespace Trabzonly.Api.Migrations
                     b.HasIndex("CommentCount");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("IsActive", "CreatedDate");
+
+                    b.HasIndex("IsActive", "LikeCount");
 
                     b.ToTable("Posts", (string)null);
                 });
@@ -1279,6 +1285,8 @@ namespace Trabzonly.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IsActive");
+
                     b.ToTable("Seasons", (string)null);
                 });
 
@@ -1368,9 +1376,13 @@ namespace Trabzonly.Api.Migrations
 
                     b.HasIndex("CornerTakerPlayerId");
 
+                    b.HasIndex("CreatedDate");
+
                     b.HasIndex("FreeKickTakerPlayerId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("AverageRating", "RatingCount", "CreatedDate");
 
                     b.ToTable("Squads", (string)null);
                 });
@@ -1599,6 +1611,9 @@ namespace Trabzonly.Api.Migrations
 
                     b.HasIndex("Email")
                         .IsUnique();
+
+                    b.HasIndex("RefreshToken")
+                        .HasFilter("[RefreshToken] IS NOT NULL");
 
                     b.HasIndex("RoleId");
 

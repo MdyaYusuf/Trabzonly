@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Api.Core.Repositories;
 using Api.Core.Responses;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features.Seasons;
 
@@ -64,12 +65,17 @@ public class SeasonService(
   public async Task<ReturnModel<SeasonAdminSummaryDto>> GetAdminSummaryAsync(
     CancellationToken cancellationToken = default)
   {
-    List<Season> seasons = await _seasonRepository.GetAllAsync(
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    var summary = await _seasonRepository.Query(enableTracking: false)
+      .GroupBy(_ => 1)
+      .Select(g => new
+      {
+        TotalCount = g.Count(),
+        ActiveCount = g.Count(s => s.IsActive)
+      })
+      .SingleOrDefaultAsync(cancellationToken);
 
-    int totalCount = seasons.Count;
-    int activeCount = seasons.Count(s => s.IsActive);
+    int totalCount = summary?.TotalCount ?? 0;
+    int activeCount = summary?.ActiveCount ?? 0;
     int inactiveCount = totalCount - activeCount;
 
     return new ReturnModel<SeasonAdminSummaryDto>()
@@ -279,16 +285,11 @@ public class SeasonService(
     int? exceptSeasonId,
     CancellationToken cancellationToken)
   {
-    List<Season> activeSeasons = await _seasonRepository.GetAllAsync(
-      filter: s => s.IsActive && (!exceptSeasonId.HasValue || s.Id != exceptSeasonId.Value),
-      enableTracking: true,
-      cancellationToken: cancellationToken);
-
-    foreach (Season activeSeason in activeSeasons)
-    {
-      activeSeason.IsActive = false;
-      _seasonRepository.Update(activeSeason);
-    }
+    await _seasonRepository.Query()
+      .Where(s => s.IsActive && (!exceptSeasonId.HasValue || s.Id != exceptSeasonId.Value))
+      .ExecuteUpdateAsync(
+        setters => setters.SetProperty(s => s.IsActive, false),
+        cancellationToken);
   }
 
   private static Expression<Func<Season, bool>> BuildAdminListFilter(

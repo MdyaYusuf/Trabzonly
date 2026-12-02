@@ -95,13 +95,11 @@ export interface QuizListItemDto {
   id: number
   title: string
   description?: string
-  quizCategoryId: number
   categoryName: string
   categoryImageUrl?: string | null
   questionCount: number
   takenCount: number
   averageSuccessPercent?: number | null
-  isActive: boolean
 }
 
 /** Take attempt answer — text only; never includes isCorrect or explanation. */

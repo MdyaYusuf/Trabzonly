@@ -107,9 +107,8 @@ public class AuthenticationService(
     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
     _logger.LogInformation(
-      "Yeni kullanıcı kaydı oluşturuldu. UserId: {UserId}. Email: {Email}",
-      createdUser.Id,
-      createdUser.Email);
+      "Yeni kullanıcı kaydı oluşturuldu. UserId: {UserId}",
+      createdUser.Id);
 
     await SendEmailConfirmationAsync(createdUser, rawConfirmationToken, cancellationToken);
 
@@ -130,7 +129,8 @@ public class AuthenticationService(
 
     User? user = await _userRepository.GetAsync(
       predicate: u => u.RefreshToken == hashedToken,
-      include: query => query.Include(u => u.Role));
+      include: query => query.Include(u => u.Role),
+      cancellationToken: cancellationToken);
 
     _authBusinessRules.RefreshTokenMustBeValid(user);
 
@@ -155,7 +155,9 @@ public class AuthenticationService(
   public async Task<ReturnModel<NoData>> RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
   {
     string hashedToken = HashingHelper.HashRefreshToken(refreshToken);
-    User? user = await _userRepository.GetAsync(u => u.RefreshToken == hashedToken);
+    User? user = await _userRepository.GetAsync(
+      predicate: u => u.RefreshToken == hashedToken,
+      cancellationToken: cancellationToken);
     _authBusinessRules.RefreshTokenUserMustExist(user);
 
     user!.RefreshToken = null;
@@ -211,9 +213,8 @@ public class AuthenticationService(
          """;
 
       _logger.LogInformation(
-        "Şifre sıfırlama e-postası istendi. UserId: {UserId}. Email: {Email}",
-        user.Id,
-        email);
+        "Şifre sıfırlama e-postası istendi. UserId: {UserId}",
+        user.Id);
 
       LogDevelopmentLink("Şifre sıfırlama", resetUrl);
 
@@ -264,9 +265,8 @@ public class AuthenticationService(
     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
     _logger.LogInformation(
-      "Şifre sıfırlama tamamlandı. UserId: {UserId}. Email: {Email}",
-      user.Id,
-      email);
+      "Şifre sıfırlama tamamlandı. UserId: {UserId}",
+      user.Id);
 
     return new ReturnModel<NoData>()
     {
@@ -314,9 +314,8 @@ public class AuthenticationService(
     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
     _logger.LogInformation(
-      "E-posta doğrulandı. UserId: {UserId}. Email: {Email}",
-      user.Id,
-      email);
+      "E-posta doğrulandı. UserId: {UserId}",
+      user.Id);
 
     return new ReturnModel<NoData>()
     {
@@ -381,9 +380,8 @@ public class AuthenticationService(
        """;
 
     _logger.LogInformation(
-      "E-posta doğrulama bağlantısı gönderiliyor. UserId: {UserId}. Email: {Email}",
-      user.Id,
-      user.Email);
+      "E-posta doğrulama bağlantısı gönderiliyor. UserId: {UserId}",
+      user.Id);
 
     LogDevelopmentLink("E-posta doğrulama", confirmUrl);
 

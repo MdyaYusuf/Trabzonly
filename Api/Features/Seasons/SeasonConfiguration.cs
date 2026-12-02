@@ -40,5 +40,7 @@ public class SeasonConfiguration : IEntityTypeConfiguration<Season>
     builder.Property(s => s.DisplayedFixtureWeek)
       .IsRequired()
       .HasDefaultValue(1);
+
+    builder.HasIndex(s => s.IsActive);
   }
 }

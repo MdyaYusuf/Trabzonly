@@ -6,6 +6,7 @@ using Api.Core.Responses;
 using Api.Core.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Users;
 
@@ -15,10 +16,12 @@ public class UserService(
   UserMapper _mapper,
   UserBusinessRules _businessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<UpdateUserRequest> _updateValidator,
   IValidator<AdminUpdateUserRequest> _adminUpdateValidator,
   IValidator<ChangePasswordRequest> _changePasswordValidator) : IUserService
 {
+  private static readonly TimeSpan TopContributorsCacheDuration = TimeSpan.FromSeconds(60);
   public async Task<ReturnModel<PagedResponse<UserResponseDto>>> GetAllAsync(
     Guid currentUserId,
     string userRole,
@@ -38,7 +41,7 @@ public class UserService(
       pageSize,
       filter,
       include: include ?? (query => query.Include(u => u.Role)),
-      orderBy,
+      orderBy: orderBy ?? (query => query.OrderByDescending(u => u.CreatedDate).ThenBy(u => u.Id)),
       enableTracking,
       withDeleted,
       cancellationToken);
@@ -218,6 +221,20 @@ public class UserService(
     bool withDeleted = false,
     CancellationToken cancellationToken = default)
   {
+    bool canCache = include == null && !enableTracking && !withDeleted;
+    string cacheKey = $"users:top-contributors:{count}";
+
+    if (canCache && _memoryCache.TryGetValue(cacheKey, out List<UserPreviewDto>? cached) && cached != null)
+    {
+      return new ReturnModel<List<UserPreviewDto>>()
+      {
+        Success = true,
+        Message = "En çok katkıda bulunan kullanıcılar başarılı bir şekilde getirildi.",
+        Data = cached,
+        StatusCode = 200
+      };
+    }
+
     IQueryable<User> query = _userRepository.Query(enableTracking, withDeleted)
       .Where(u => u.IsActive);
 
@@ -242,6 +259,11 @@ public class UserService(
         CreatedDate = u.CreatedDate
       })
       .ToListAsync(cancellationToken);
+
+    if (canCache)
+    {
+      _memoryCache.Set(cacheKey, response, TopContributorsCacheDuration);
+    }
 
     return new ReturnModel<List<UserPreviewDto>>()
     {
@@ -571,22 +593,28 @@ public class UserService(
     _businessRules.CannotFollowSelf(currentUserId, targetUserId);
     await _businessRules.UserMustBeActiveAsync(targetUserId, cancellationToken);
 
-    bool alreadyFollowing = await _userFollowRepository.AnyAsync(
-      f => f.FollowerId == currentUserId && f.FollowingId == targetUserId,
-      cancellationToken);
-
-    if (!alreadyFollowing)
+    bool alreadyFollowing = await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
     {
+      bool isFollowing = await _userFollowRepository.AnyAsync(
+        f => f.FollowerId == currentUserId && f.FollowingId == targetUserId,
+        ct);
+
+      if (isFollowing)
+      {
+        return true;
+      }
+
       await _userFollowRepository.AddAsync(
         new UserFollow
         {
           FollowerId = currentUserId,
           FollowingId = targetUserId
         },
-        cancellationToken);
+        ct);
 
-      await _unitOfWork.SaveChangesAsync(cancellationToken);
-    }
+      await _unitOfWork.SaveChangesAsync(ct);
+      return false;
+    }, cancellationToken);
 
     int followerCount = await _userFollowRepository.Query(enableTracking: false)
       .CountAsync(f => f.FollowingId == targetUserId, cancellationToken);

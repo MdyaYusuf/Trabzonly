@@ -2,9 +2,9 @@ using System.Linq.Expressions;
 using Api.Core.Exceptions;
 using Api.Core.Repositories;
 using Api.Core.Responses;
-using Api.Features.Users;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Features.Quizzes;
 
@@ -16,11 +16,14 @@ public class QuizService(
   QuizBusinessRules _businessRules,
   QuizCategoryBusinessRules _categoryBusinessRules,
   IUnitOfWork _unitOfWork,
+  IMemoryCache _memoryCache,
   IValidator<CreateQuizRequest> _createValidator,
   IValidator<UpdateQuizRequest> _updateValidator,
   IValidator<SubmitQuizRequest> _submitValidator,
   IValidator<CheckQuizAnswerRequest> _checkAnswerValidator) : IQuizService
 {
+  private const string PlatformStatsCacheKey = "quizzes:platform-stats";
+  private static readonly TimeSpan LeaderboardCacheDuration = TimeSpan.FromSeconds(60);
   public async Task<ReturnModel<List<QuizListItemDto>>> GetActiveListAsync(
     int? categoryId = null,
     string? sort = null,
@@ -30,17 +33,9 @@ public class QuizService(
       ? q => q.IsActive && q.QuizCategoryId == categoryId.Value
       : q => q.IsActive;
 
-    List<Quiz> quizzes = await _quizRepository.GetAllAsync(
-      filter: filter,
-      include: query => query
-        .Include(q => q.QuizCategory)
-        .Include(q => q.Questions)
-        .Include(q => q.UserQuizResults),
-      orderBy: query => query.OrderByDescending(q => q.UserQuizResults.Count).ThenBy(q => q.Title),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    List<QuizListItemDto> response = _mapper.EntityToListItemDtoList(quizzes);
+    List<QuizListItemDto> response = await _quizRepository.GetActiveListItemsAsync(
+      filter,
+      cancellationToken);
 
     return new ReturnModel<List<QuizListItemDto>>()
     {
@@ -80,24 +75,24 @@ public class QuizService(
   public async Task<ReturnModel<QuizPlatformStatsDto>> GetPlatformStatsAsync(
     CancellationToken cancellationToken = default)
   {
-    int totalQuizzes = await _quizRepository.Query(enableTracking: false)
-      .CountAsync(q => q.IsActive, cancellationToken);
+    if (!_memoryCache.TryGetValue(PlatformStatsCacheKey, out QuizPlatformStatsDto? response) || response == null)
+    {
+      int totalQuizzes = await _quizRepository.Query(enableTracking: false)
+        .CountAsync(q => q.IsActive, cancellationToken);
 
-    List<UserQuizResult> results = await _userQuizResultRepository.GetAllAsync(
-      include: query => query.Include(r => r.User),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    string? topUsername = BuildLeaderboardEntries(
-        results,
+      List<QuizLeaderboardEntryDto> topEntries = await LoadLeaderboardEntriesAsync(
         take: 1,
-        minDistinctQuizzes: QuizBusinessRules.MinDistinctQuizzesForLeaderboard)
-      .FirstOrDefault()
-      ?.Username;
+        minDistinctQuizzes: QuizBusinessRules.MinDistinctQuizzesForLeaderboard,
+        cancellationToken: cancellationToken);
 
-    var response = new QuizPlatformStatsDto(
-      totalQuizzes,
-      topUsername);
+      string? topUsername = topEntries.FirstOrDefault()?.Username;
+
+      response = new QuizPlatformStatsDto(
+        totalQuizzes,
+        topUsername);
+
+      _memoryCache.Set(PlatformStatsCacheKey, response, LeaderboardCacheDuration);
+    }
 
     return new ReturnModel<QuizPlatformStatsDto>()
     {
@@ -122,15 +117,17 @@ public class QuizService(
       take = QuizBusinessRules.DefaultLeaderboardTake;
     }
 
-    List<UserQuizResult> results = await _userQuizResultRepository.GetAllAsync(
-      include: query => query.Include(r => r.User),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+    string cacheKey = $"quizzes:leaderboard:{take}";
 
-    List<QuizLeaderboardEntryDto> response = BuildLeaderboardEntries(
-      results,
-      take: take,
-      minDistinctQuizzes: QuizBusinessRules.MinDistinctQuizzesForLeaderboard);
+    if (!_memoryCache.TryGetValue(cacheKey, out List<QuizLeaderboardEntryDto>? response) || response == null)
+    {
+      response = await LoadLeaderboardEntriesAsync(
+        take: take,
+        minDistinctQuizzes: QuizBusinessRules.MinDistinctQuizzesForLeaderboard,
+        cancellationToken: cancellationToken);
+
+      _memoryCache.Set(cacheKey, response, LeaderboardCacheDuration);
+    }
 
     return new ReturnModel<List<QuizLeaderboardEntryDto>>()
     {
@@ -276,16 +273,9 @@ public class QuizService(
     int count,
     CancellationToken cancellationToken = default)
   {
-    List<Quiz> quizzes = await _quizRepository.GetMostTakenQuizzesAsync(
+    List<QuizListItemDto> response = await _quizRepository.GetMostTakenListItemsAsync(
       count,
-      include: query => query
-        .Include(q => q.QuizCategory)
-        .Include(q => q.Questions)
-        .Include(q => q.UserQuizResults),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
-
-    List<QuizListItemDto> response = _mapper.EntityToListItemDtoList(quizzes);
+      cancellationToken);
 
     return new ReturnModel<List<QuizListItemDto>>()
     {
@@ -302,27 +292,21 @@ public class QuizService(
     int? lastIdCursor = null,
     CancellationToken cancellationToken = default)
   {
-    List<Quiz> quizzes = await _quizRepository.GetRecentQuizzesAsync(
+    List<QuizListRow> rows = await _quizRepository.GetRecentListRowsAsync(
       count + 1,
       lastDateCursor,
       lastIdCursor,
-      include: query => query
-        .Include(q => q.QuizCategory)
-        .Include(q => q.Questions)
-        .Include(q => q.UserQuizResults),
-      enableTracking: false,
-      cancellationToken: cancellationToken);
+      cancellationToken);
 
-    bool hasNextPage = quizzes.Count > count;
-    var itemsToReturn = hasNextPage ? quizzes.Take(count).ToList() : quizzes;
-
-    List<QuizListItemDto> response = _mapper.EntityToListItemDtoList(itemsToReturn);
+    bool hasNextPage = rows.Count > count;
+    List<QuizListRow> rowsToReturn = hasNextPage ? rows.Take(count).ToList() : rows;
+    QuizListRow? lastRow = rowsToReturn.LastOrDefault();
 
     var pagedResponse = new CursorPagedResponse<QuizListItemDto>
     {
-      Items = response,
-      NextCursorDate = itemsToReturn.LastOrDefault()?.CreatedDate,
-      NextCursorId = itemsToReturn.LastOrDefault()?.Id.ToString(),
+      Items = rowsToReturn.Select(row => row.Item).ToList(),
+      NextCursorDate = lastRow?.CreatedDate,
+      NextCursorId = lastRow?.Item.Id.ToString(),
       HasNextPage = hasNextPage
     };
 
@@ -592,22 +576,27 @@ public class QuizService(
     };
   }
 
-  private static List<QuizLeaderboardEntryDto> BuildLeaderboardEntries(
-    List<UserQuizResult> results,
+  private async Task<List<QuizLeaderboardEntryDto>> LoadLeaderboardEntriesAsync(
     int take,
-    int minDistinctQuizzes)
+    int minDistinctQuizzes,
+    CancellationToken cancellationToken)
   {
-    return results
-      .GroupBy(r => new
+    var rows = await _userQuizResultRepository
+      .Query(enableTracking: false)
+      .Select(r => new
       {
         r.UserId,
-        Username = r.User.Username,
-        ProfileImageUrl = r.User.ProfileImageUrl
+        r.QuizId,
+        r.Score,
+        r.CompletionTime
       })
+      .ToListAsync(cancellationToken);
+
+    var ranked = rows
+      .GroupBy(r => r.UserId)
       .Select(g => new
       {
-        g.Key.Username,
-        g.Key.ProfileImageUrl,
+        UserId = g.Key,
         AverageScore = Math.Round(g.Average(r => (double)r.Score), 2),
         AverageCompletionTime = TimeSpan.FromTicks((long)g.Average(r => r.CompletionTime.Ticks)),
         DistinctQuizCount = g.Select(r => r.QuizId).Distinct().Count()
@@ -616,13 +605,40 @@ public class QuizService(
       .OrderByDescending(x => x.AverageScore)
       .ThenBy(x => x.AverageCompletionTime)
       .Take(take)
-      .Select((x, index) => new QuizLeaderboardEntryDto(
-        Rank: index + 1,
-        Username: x.Username,
-        ProfileImageUrl: x.ProfileImageUrl,
-        AverageScore: x.AverageScore,
-        AverageCompletionTime: x.AverageCompletionTime,
-        DistinctQuizCount: x.DistinctQuizCount))
+      .ToList();
+
+    if (ranked.Count == 0)
+    {
+      return [];
+    }
+
+    List<Guid> topUserIds = ranked.Select(x => x.UserId).ToList();
+
+    var users = await _userQuizResultRepository
+      .Query(enableTracking: false)
+      .Where(r => topUserIds.Contains(r.UserId))
+      .Select(r => new
+      {
+        r.UserId,
+        r.User.Username,
+        r.User.ProfileImageUrl
+      })
+      .Distinct()
+      .ToDictionaryAsync(x => x.UserId, cancellationToken);
+
+    return ranked
+      .Select((x, index) =>
+      {
+        users.TryGetValue(x.UserId, out var user);
+
+        return new QuizLeaderboardEntryDto(
+          Rank: index + 1,
+          Username: user?.Username ?? string.Empty,
+          ProfileImageUrl: user?.ProfileImageUrl,
+          AverageScore: x.AverageScore,
+          AverageCompletionTime: x.AverageCompletionTime,
+          DistinctQuizCount: x.DistinctQuizCount);
+      })
       .ToList();
   }
 

@@ -59,4 +59,12 @@ public class CategoryBusinessRules(
         "Bu kategoriye bağlı gönderiler varken silinemez. Önce gönderileri başka bir kategoriye taşıyın.");
     }
   }
+
+  public void AdminRoleRequired(string userRole)
+  {
+    if (userRole != "Admin")
+    {
+      throw new ForbiddenException("Kategori işlemleri için yetkiniz bulunmamaktadır.");
+    }
+  }
 }

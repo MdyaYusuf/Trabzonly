@@ -41,7 +41,7 @@ where TId : notnull
     Expression<Func<TEntity, bool>> predicate,
     CancellationToken cancellationToken = default);
 
-  IQueryable<TEntity> Query(bool enableTracking = true, bool withDeleted = false);
+  IQueryable<TEntity> Query(bool enableTracking = false, bool withDeleted = false);
 
   Task<TEntity> AddAsync(
     TEntity entity,

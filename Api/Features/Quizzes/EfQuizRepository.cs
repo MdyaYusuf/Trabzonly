@@ -7,6 +7,23 @@ namespace Api.Features.Quizzes;
 
 public class EfQuizRepository : EfBaseRepository<BaseDbContext, Quiz, int>, IQuizRepository
 {
+  private static readonly Expression<Func<Quiz, QuizListRow>> ListRowSelector = quiz => new QuizListRow(
+    new QuizListItemDto(
+      quiz.Id,
+      quiz.Title,
+      quiz.Description,
+      quiz.QuizCategory.Name,
+      quiz.QuizCategory.ImageUrl,
+      quiz.Questions.Count,
+      quiz.UserQuizResults.Count,
+      quiz.UserQuizResults.Any() && quiz.Questions.Sum(question => question.Points) > 0
+        ? (double?)Math.Round(
+          quiz.UserQuizResults.Average(result => (double)result.Score) * 100
+            / quiz.Questions.Sum(question => question.Points),
+          1)
+        : null),
+    quiz.CreatedDate);
+
   public EfQuizRepository(BaseDbContext context) : base(context)
   {
 
@@ -46,6 +63,57 @@ public class EfQuizRepository : EfBaseRepository<BaseDbContext, Quiz, int>, IQui
     return (items, totalCount);
   }
 
+  public async Task<List<QuizListItemDto>> GetActiveListItemsAsync(
+    Expression<Func<Quiz, bool>> filter,
+    CancellationToken cancellationToken = default)
+  {
+    return await Query()
+      .Where(filter)
+      .OrderByDescending(quiz => quiz.UserQuizResults.Count)
+      .ThenBy(quiz => quiz.Title)
+      .Select(ListRowSelector)
+      .Select(row => row.Item)
+      .ToListAsync(cancellationToken);
+  }
+
+  public async Task<List<QuizListItemDto>> GetMostTakenListItemsAsync(
+    int count,
+    CancellationToken cancellationToken = default)
+  {
+    return await Query()
+      .Where(quiz => quiz.IsActive)
+      .OrderByDescending(quiz => quiz.UserQuizResults.Count)
+      .Take(count)
+      .Select(ListRowSelector)
+      .Select(row => row.Item)
+      .ToListAsync(cancellationToken);
+  }
+
+  public async Task<List<QuizListRow>> GetRecentListRowsAsync(
+    int count,
+    DateTimeOffset? lastDateCursor,
+    int? lastIdCursor,
+    CancellationToken cancellationToken = default)
+  {
+    IQueryable<Quiz> query = Query().Where(quiz => quiz.IsActive);
+
+    if (lastDateCursor.HasValue && lastIdCursor.HasValue)
+    {
+      DateTimeOffset cursorDate = lastDateCursor.Value;
+      int cursorId = lastIdCursor.Value;
+
+      query = query.Where(quiz => quiz.CreatedDate < cursorDate ||
+                                  (quiz.CreatedDate == cursorDate && quiz.Id < cursorId));
+    }
+
+    return await query
+      .OrderByDescending(quiz => quiz.CreatedDate)
+      .ThenByDescending(quiz => quiz.Id)
+      .Take(count)
+      .Select(ListRowSelector)
+      .ToListAsync(cancellationToken);
+  }
+
   private static IQueryable<Quiz> ApplyAdminSort(
     IQueryable<Quiz> query,
     string? sort)
@@ -64,55 +132,5 @@ public class EfQuizRepository : EfBaseRepository<BaseDbContext, Quiz, int>, IQui
         .OrderBy(quiz => quiz.Title)
         .ThenBy(quiz => quiz.Id)
     };
-  }
-
-  public async Task<List<Quiz>> GetMostTakenQuizzesAsync(
-    int count,
-    Func<IQueryable<Quiz>, IQueryable<Quiz>>? include = null,
-    bool enableTracking = false,
-    bool withDeleted = false,
-    CancellationToken cancellationToken = default)
-  {
-    IQueryable<Quiz> query = Query(enableTracking, withDeleted);
-
-    if (include != null)
-    {
-      query = include(query);
-    }
-
-    return await query
-      .Where(q => q.IsActive)
-      .OrderByDescending(q => q.UserQuizResults.Count)
-      .Take(count)
-      .ToListAsync(cancellationToken);
-  }
-
-  public async Task<List<Quiz>> GetRecentQuizzesAsync(
-    int count,
-    DateTimeOffset? lastDateCursor = null,
-    int? lastIdCursor = null,
-    Func<IQueryable<Quiz>, IQueryable<Quiz>>? include = null,
-    bool enableTracking = false,
-    bool withDeleted = false,
-    CancellationToken cancellationToken = default)
-  {
-    IQueryable<Quiz> query = Query(enableTracking, withDeleted);
-
-    if (include != null)
-    {
-      query = include(query);
-    }
-
-    if (lastDateCursor.HasValue && lastIdCursor.HasValue)
-    {
-      query = query.Where(q => q.CreatedDate < lastDateCursor ||
-                              (q.CreatedDate == lastDateCursor && q.Id < lastIdCursor.Value));
-    }
-
-    return await query
-      .Where(q => q.IsActive)
-      .OrderByDescending(q => q.CreatedDate).ThenByDescending(q => q.Id)
-      .Take(count)
-      .ToListAsync(cancellationToken);
   }
 }

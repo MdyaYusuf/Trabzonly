@@ -27,7 +27,7 @@ public class CategoryService(
       pageSize,
       filter,
       include: null,
-      orderBy,
+      orderBy: orderBy ?? (query => query.OrderBy(c => c.Name)),
       enableTracking,
       withDeleted,
       cancellationToken);
@@ -46,8 +46,11 @@ public class CategoryService(
 
   public async Task<ReturnModel<List<CategoryAdminListItemDto>>> GetAdminListAsync(
     CategoryAdminListQueryRequest query,
+    string userRole,
     CancellationToken cancellationToken = default)
   {
+    _businessRules.AdminRoleRequired(userRole);
+
     List<CategoryAdminListItemDto> items = await _categoryRepository.GetAdminListAsync(
       filter: BuildAdminListFilter(query),
       sort: query.Sort,
@@ -85,8 +88,11 @@ public class CategoryService(
 
   public async Task<ReturnModel<CategoryResponseDto>> AddAsync(
     CreateCategoryRequest request,
+    string userRole,
     CancellationToken cancellationToken = default)
   {
+    _businessRules.AdminRoleRequired(userRole);
+
     var validationResult = await _createValidator.ValidateAsync(request, cancellationToken);
 
     if (!validationResult.IsValid)
@@ -115,8 +121,11 @@ public class CategoryService(
 
   public async Task<ReturnModel<NoData>> UpdateAsync(
     UpdateCategoryRequest request,
+    string userRole,
     CancellationToken cancellationToken = default)
   {
+    _businessRules.AdminRoleRequired(userRole);
+
     var validationResult = await _updateValidator.ValidateAsync(request, cancellationToken);
 
     if (!validationResult.IsValid)
@@ -143,8 +152,11 @@ public class CategoryService(
 
   public async Task<ReturnModel<NoData>> RemoveAsync(
     int id,
+    string userRole,
     CancellationToken cancellationToken = default)
   {
+    _businessRules.AdminRoleRequired(userRole);
+
     Category category = await _businessRules.GetCategoryIfExistAsync(id, enableTracking: true, cancellationToken: cancellationToken);
 
     await _businessRules.CategoryCannotBeDeletedWhenHasPostsAsync(id, cancellationToken);

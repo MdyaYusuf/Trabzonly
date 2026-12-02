@@ -47,6 +47,8 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
       .IsRequired();
 
     builder.HasIndex(b => b.CommentCount);
+    builder.HasIndex(b => new { b.IsActive, b.CreatedDate });
+    builder.HasIndex(b => new { b.IsActive, b.LikeCount });
 
     builder.HasOne(b => b.User)
       .WithMany(u => u.Posts)

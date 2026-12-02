@@ -1,5 +1,6 @@
 using Api.Core.Repositories;
 using Api.Features.Seasons;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Features.MatchWeek;
 
@@ -72,15 +73,9 @@ public class StandingsSettler(
       statsByClubId.Values.ToList(),
       finishedFixtures);
 
-    List<LeagueStanding> existing = await _leagueStandingRepository.GetAllAsync(
-      filter: s => s.SeasonId == seasonId,
-      enableTracking: true,
-      cancellationToken: cancellationToken);
-
-    if (existing.Count > 0)
-    {
-      _leagueStandingRepository.DeleteRange(existing);
-    }
+    await _leagueStandingRepository.Query()
+      .Where(s => s.SeasonId == seasonId)
+      .ExecuteDeleteAsync(cancellationToken);
 
     DateTimeOffset now = DateTimeOffset.UtcNow;
 

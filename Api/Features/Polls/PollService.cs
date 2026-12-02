@@ -305,50 +305,75 @@ public class PollService(
     Poll poll = await _businessRules.GetPollIfExistAsync(
       pollId,
       include: query => query.Include(p => p.Options),
-      enableTracking: true,
+      enableTracking: false,
       cancellationToken: cancellationToken);
 
     _businessRules.PollMustBeActive(poll);
     _businessRules.OptionMustBelongToPoll(poll, request.OptionId);
 
-    PollVote? existingVote = await _pollVoteRepository.GetAsync(
-      predicate: v => v.PollId == pollId && v.UserId == currentUserId,
-      enableTracking: true,
+    await _unitOfWork.ExecuteInTransactionWithUniqueRetryAsync(async ct =>
+    {
+      PollVote? existingVote = await _pollVoteRepository.GetAsync(
+        predicate: v => v.PollId == pollId && v.UserId == currentUserId,
+        enableTracking: true,
+        cancellationToken: ct);
+
+      if (existingVote == null)
+      {
+        await _pollVoteRepository.AddAsync(
+          new PollVote
+          {
+            PollId = pollId,
+            UserId = currentUserId,
+            PollOptionId = request.OptionId
+          },
+          ct);
+
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        await _pollOptionRepository
+          .Query(enableTracking: false)
+          .Where(o => o.Id == request.OptionId)
+          .ExecuteUpdateAsync(
+            setters => setters.SetProperty(o => o.VoteCount, o => o.VoteCount + 1),
+            ct);
+      }
+      else if (existingVote.PollOptionId != request.OptionId)
+      {
+        int previousOptionId = existingVote.PollOptionId;
+        existingVote.PollOptionId = request.OptionId;
+        _pollVoteRepository.Update(existingVote);
+
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        await _pollOptionRepository
+          .Query(enableTracking: false)
+          .Where(o => o.Id == previousOptionId)
+          .ExecuteUpdateAsync(
+            setters => setters.SetProperty(o => o.VoteCount, o => o.VoteCount > 0 ? o.VoteCount - 1 : 0),
+            ct);
+
+        await _pollOptionRepository
+          .Query(enableTracking: false)
+          .Where(o => o.Id == request.OptionId)
+          .ExecuteUpdateAsync(
+            setters => setters.SetProperty(o => o.VoteCount, o => o.VoteCount + 1),
+            ct);
+      }
+      return true;
+    }, cancellationToken);
+
+    Poll updatedPoll = await _businessRules.GetPollIfExistAsync(
+      pollId,
+      include: query => query.Include(p => p.Options),
+      enableTracking: false,
       cancellationToken: cancellationToken);
-
-    if (existingVote == null)
-    {
-      await _pollVoteRepository.AddAsync(
-        new PollVote
-        {
-          PollId = pollId,
-          UserId = currentUserId,
-          PollOptionId = request.OptionId
-        },
-        cancellationToken);
-
-      PollOption selected = poll.Options.First(o => o.Id == request.OptionId);
-      selected.VoteCount++;
-    }
-    else if (existingVote.PollOptionId != request.OptionId)
-    {
-      PollOption previous = poll.Options.First(o => o.Id == existingVote.PollOptionId);
-      PollOption selected = poll.Options.First(o => o.Id == request.OptionId);
-
-      previous.VoteCount = Math.Max(0, previous.VoteCount - 1);
-      selected.VoteCount++;
-      existingVote.PollOptionId = request.OptionId;
-      _pollVoteRepository.Update(existingVote);
-    }
-
-    _pollRepository.Update(poll);
-    await _unitOfWork.SaveChangesAsync(cancellationToken);
 
     return new ReturnModel<PollResponseDto>()
     {
       Success = true,
       Message = "Oyunuz kaydedildi.",
-      Data = MapToResponse(poll, request.OptionId),
+      Data = MapToResponse(updatedPoll, request.OptionId),
       StatusCode = 200
     };
   }

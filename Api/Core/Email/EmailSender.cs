@@ -63,20 +63,13 @@ public class EmailSender(
         await client.SendAsync(new SendRequest(message), cancellationToken);
         await client.DisconnectAsync(true, cancellationToken);
 
-        _logger.LogInformation(
-          "E-posta gönderildi. Alıcı: {To}. Konu: {Subject}",
-          toEmail,
-          subject);
+        _logger.LogInformation("E-posta gönderildi. Konu: {Subject}", subject);
 
         return;
       }
       catch (Exception ex)
       {
-        _logger.LogError(
-          ex,
-          "E-posta gönderimi başarısız. Alıcı: {To}. Konu: {Subject}",
-          toEmail,
-          subject);
+        _logger.LogError(ex, "E-posta gönderimi başarısız. Konu: {Subject}", subject);
 
         throw;
       }
@@ -84,17 +77,11 @@ public class EmailSender(
 
     if (_environment.IsProduction())
     {
-      _logger.LogWarning(
-        "E-posta gönderilmedi: SMTP yapılandırılmadı. Alıcı: {To}. Konu: {Subject}",
-        toEmail,
-        subject);
+      _logger.LogWarning("E-posta gönderilmedi: SMTP yapılandırılmadı. Konu: {Subject}", subject);
     }
     else
     {
-      _logger.LogInformation(
-        "E-posta gönderilmedi: SMTP yapılandırılmadı. Alıcı: {To}. Konu: {Subject}",
-        toEmail,
-        subject);
+      _logger.LogInformation("E-posta gönderilmedi: SMTP yapılandırılmadı. Konu: {Subject}", subject);
     }
   }
 

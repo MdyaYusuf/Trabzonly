@@ -144,14 +144,21 @@ public class SquadBusinessRules(
     IReadOnlyList<SquadSlotRequest> slots,
     CancellationToken cancellationToken = default)
   {
+    List<int> playerIds = slots
+      .Select(s => s.PlayerId)
+      .Distinct()
+      .ToList();
+
+    List<Player> players = await _playerRepository.GetAllAsync(
+      filter: p => playerIds.Contains(p.Id),
+      enableTracking: false,
+      cancellationToken: cancellationToken);
+
+    Dictionary<int, Player> playersById = players.ToDictionary(p => p.Id);
+
     foreach (var slot in slots)
     {
-      Player? player = await _playerRepository.GetByIdAsync(
-        slot.PlayerId,
-        enableTracking: false,
-        cancellationToken: cancellationToken);
-
-      if (player == null)
+      if (!playersById.TryGetValue(slot.PlayerId, out Player? player))
       {
         throw new NotFoundException($"{slot.PlayerId} numaralı oyuncu bulunamadı.");
       }
@@ -184,16 +191,29 @@ public class SquadBusinessRules(
       {
         throw new BusinessException($"'{slot.SlotKey}' mevkiisi için katalog pozisyonu bulunamadı.");
       }
+    }
 
-      PositionRole? role = await _positionRoleRepository.GetByIdAsync(
-        slot.PositionRoleId.Value,
-        include: query => query.Include(r => r.Position),
-        enableTracking: false,
-        cancellationToken: cancellationToken);
+    List<int> roleIds = starterSlots
+      .Select(s => s.PositionRoleId!.Value)
+      .Distinct()
+      .ToList();
 
-      if (role == null)
+    List<PositionRole> roles = await _positionRoleRepository.GetAllAsync(
+      filter: r => roleIds.Contains(r.Id),
+      include: query => query.Include(r => r.Position),
+      enableTracking: false,
+      cancellationToken: cancellationToken);
+
+    Dictionary<int, PositionRole> rolesById = roles.ToDictionary(r => r.Id);
+
+    foreach (SquadSlotRequest slot in starterSlots)
+    {
+      int roleId = slot.PositionRoleId!.Value;
+      string catalogAbbreviation = SquadTactics.GetCatalogAbbreviationForSlot(slot.SlotKey)!;
+
+      if (!rolesById.TryGetValue(roleId, out PositionRole? role))
       {
-        throw new NotFoundException($"{slot.PositionRoleId.Value} numaralı pozisyon rolü bulunamadı.");
+        throw new NotFoundException($"{roleId} numaralı pozisyon rolü bulunamadı.");
       }
 
       if (!string.Equals(role.Position.Abbreviation, catalogAbbreviation, StringComparison.OrdinalIgnoreCase))
